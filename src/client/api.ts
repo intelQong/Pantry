@@ -256,7 +256,11 @@ export const getList = () => read<ListEntry[]>("/list").then((r) => overlayList(
 export const updateListEntry = (id: string, data: { qty?: number | null; note?: string | null }) =>
   write("PATCH", `/list/${id}`, data);
 
-export const deleteListEntry = (id: string) => write("DELETE", `/list/${id}`, {});
+export const deleteListEntry = async (id: string) => {
+  await write("DELETE", `/list/${id}`, {});
+  // Sent straight away when online, so the outbox never announces it.
+  window.dispatchEvent(new Event("pantry:list-changed"));
+};
 
 /* ------------------------------------------------------------------ */
 /* Purchases                                                           */

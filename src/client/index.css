@@ -115,7 +115,6 @@
   --animate-spin: spin 0.7s linear infinite;
   --animate-spin-slow: spin 1.6s linear infinite;
   --animate-screen-in: screen-in 0.22s var(--ease-smooth) backwards;
-  --animate-tab-pop: tab-pop 0.4s var(--ease-spring);
 }
 
 /* ------------------------------------------------------------------ */
@@ -135,7 +134,6 @@
    doesn't slide between tabs either. */
 @keyframes screen-in  { from { opacity: 0; } }
 @keyframes row-in     { from { opacity: 0; transform: translateY(0.3rem); } }
-@keyframes tab-pop    { 0% { transform: scale(1); } 35% { transform: scale(0.84); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }
 
 /* ------------------------------------------------------------------ */
 /* Dark mode: iOS dark appearance. True black page, elevated greys.    */
@@ -280,6 +278,23 @@ body { margin: 0; min-height: 100dvh; overscroll-behavior: none; }
 }
 
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* The floating tab bar. Everything that must clear it uses --tab-bar-clear, so
+   its size is set here and nowhere else. On a phone with a home indicator the
+   bar tucks into that inset instead of sitting a full gap above it. */
+:root {
+  --tab-bar-height: 3.75rem;
+  --tab-bar-gap: max(0.625rem, calc(env(safe-area-inset-bottom, 0px) - 0.75rem));
+  --tab-bar-clear: calc(var(--tab-bar-height) + var(--tab-bar-gap) + 0.5rem);
+}
+
+/* Content fades out behind the bar, rather than showing in the gap below it. */
+.tab-bar {
+  height: var(--tab-bar-clear);
+  padding: 0.5rem 0.75rem var(--tab-bar-gap);
+  background: linear-gradient(to top, var(--color-surface) 45%, transparent);
+}
+
 .safe-top    { padding-top: env(safe-area-inset-top, 0px); }
 
 /* While the sync banner is up it is the thing under the notch, so the screen
@@ -294,7 +309,7 @@ body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-t
 /* Components                                                          */
 /* ------------------------------------------------------------------ */
 
-/* The tab bar: the iOS bar material, translucent over scrolling content.
+/* A sticky header: the iOS bar material, translucent over scrolling content.
    The colour carries an alpha, so it cannot come from a token and is
    restated for each theme path. */
 .glass {
@@ -437,7 +452,6 @@ body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-t
     --animate-slide-down: fade-out 0.15s var(--ease-smooth);
     --animate-pop: fade-in 0.2s var(--ease-smooth);
     --animate-check: fade-in 0.2s var(--ease-smooth);
-    --animate-tab-pop: none;
     --animate-spin: pulse-soft 2s ease-in-out infinite;
     --animate-spin-slow: pulse-soft 2s ease-in-out infinite;
   }

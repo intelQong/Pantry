@@ -46,6 +46,15 @@ export function overlayList(list: ListEntry[], queue: OutboxOp[]): ListEntry[] {
   return out;
 }
 
+/** How many things are left to buy, counting adds not sent yet. `list` must already be overlaid. */
+export function countToBuy(list: ListEntry[], queue: OutboxOp[]): number {
+  const known = new Set(list.flatMap((e) => [e.id, e.clientId]));
+  const unsent = queue.filter((op) => op.kind === "add" && !known.has(op.id));
+  const gone = (id: string) =>
+    queue.some((op) => ((op.kind === "buy" || op.kind === "skip") && op.entryId === id) || target(op, "DELETE", "list") === id);
+  return list.length + unsent.filter((op) => !gone(op.id)).length;
+}
+
 /** Purchases the queue will create: spends logged, and list entries ticked off. */
 function pendingPurchases(
   queue: OutboxOp[],

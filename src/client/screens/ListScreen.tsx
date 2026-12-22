@@ -436,12 +436,10 @@ export function ListScreen({
           </div>
 
           {/* Enter Shop Mode button */}
-          {/* Sits just above the tab bar, which is 3.25rem plus the
-              home-indicator inset -- a fixed bottom-20 ignored the inset
-              and overlapped the bar on Face ID iPhones. */}
+          {/* Sits just above the tab bar. */}
           <div
             className="fixed left-0 right-0 px-4 pb-2 z-30"
-            style={{ bottom: "calc(3.25rem + env(safe-area-inset-bottom, 0px))" }}
+            style={{ bottom: "var(--tab-bar-clear)" }}
           >
             <button
               onClick={() => navigate("shop")}
