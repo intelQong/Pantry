@@ -16,11 +16,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import type { ListEntry } from "@shared/types";
+import type { ApiError, ListEntry } from "@shared/types";
 import * as api from "../api";
 import { useToast } from "./Toast";
 import {
@@ -29,9 +30,12 @@ import {
   enqueue,
   isResolvedLocally,
   loadQueue,
+  reconcile,
   removeOp,
   saveQueue,
+  sendableBy,
   type OutboxOp,
+  type DrainSummary,
   type SendResult,
 } from "../lib/outbox";
 
@@ -81,7 +85,7 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  */
 async function send(op: OutboxOp): Promise<SendResult> {
   const { method, path, body } = describeRequest(op);
-  const res = await api.rawRequest(method, path, body);
+  const res = await api.rawRequest(method, path, body, op.memberId);
 
   return {
     status: res.status,
@@ -91,7 +95,7 @@ async function send(op: OutboxOp): Promise<SendResult> {
   };
 }
 
-export function OutboxProvider({ children }: { children: ReactNode }) {
+export function OutboxProvider({ memberId, children }: { memberId: string; children: ReactNode }) {
   const [queue, setQueue] = useState<OutboxOp[]>(() => loadQueue());
   const [online, setOnline] = useState(() => navigator.onLine);
   const [syncing, setSyncing] = useState(false);
@@ -102,6 +106,10 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
   // registered. The ref is what `sync` actually reads.
   const queueRef = useRef(queue);
   const syncingRef = useRef(false);
+  // Local id -> server id for adds sent this session. A screen that loaded
+  // before the add synced still holds the local one, and a buy sent with it
+  // would 404 and be mistaken for "already bought".
+  const realIds = useRef(new Map<string, string>());
 
   const commit = useCallback((next: OutboxOp[]) => {
     queueRef.current = next;
@@ -111,45 +119,90 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
 
   const push = useCallback(
     (op: OutboxOp) => {
-      commit(enqueue(queueRef.current, op));
-      return op;
+      const mine = { ...op, memberId };
+      commit(enqueue(queueRef.current, mine));
+      return mine;
     },
-    [commit],
+    [commit, memberId],
   );
 
   const sync = useCallback(async () => {
     // Two triggers can fire together — coming back online usually also makes
     // the tab visible — and a queue drained twice at once would send the head
     // operation twice. Harmless thanks to the server's guards, but pointless.
-    if (syncingRef.current || queueRef.current.length === 0) return;
+    if (syncingRef.current || sendableBy(queueRef.current, memberId).length === 0) return;
     syncingRef.current = true;
     setSyncing(true);
 
     try {
-      const { queue: left, summary } = await drain(queueRef.current, send);
-      commit(left);
+      const summary: DrainSummary = { synced: 0, already: 0, dropped: [], stalled: false };
+      // Loops because more can be queued while a drain is on the network, and
+      // their own sync() calls returned early at the guard above.
+      while (!summary.stalled) {
+        const sent = sendableBy(queueRef.current, memberId);
+        if (sent.length === 0) break;
+        const { queue: left, summary: pass, remapped } = await drain(sent, send);
+        for (const [from, to] of remapped) realIds.current.set(from, to);
+        commit(reconcile(sent, left, queueRef.current, remapped));
+        summary.synced += pass.synced;
+        summary.already += pass.already;
+        summary.dropped.push(...pass.dropped);
+        summary.stalled = pass.stalled;
+        summary.needsLogin = pass.needsLogin;
+      }
 
-      if (summary.dropped.length > 0) {
+      if (summary.synced + summary.already + summary.dropped.length > 0) {
+        window.dispatchEvent(new Event("pantry:synced"));
+      }
+
+      if (summary.needsLogin) {
+        toast("Sign in again to sync. Your changes are saved on this phone.", "error");
+      } else if (summary.dropped.length > 0) {
         toast(summary.dropped[0]!.reason, "error");
       } else if (summary.synced > 0 && summary.already > 0) {
         toast(
-          `Synced ${summary.synced}. ${summary.already} already bought.`,
+          `Synced ${summary.synced}. ${summary.already} already done.`,
           "info",
         );
       } else if (summary.synced > 0) {
-        toast(`Synced ${summary.synced} item${summary.synced === 1 ? "" : "s"}`);
+        toast(`Synced ${summary.synced} change${summary.synced === 1 ? "" : "s"}`);
       } else if (summary.already > 0) {
-        toast(`${summary.already} already bought`, "info");
+        toast(`${summary.already} already done`, "info");
       }
     } finally {
       syncingRef.current = false;
       setSyncing(false);
     }
-  }, [commit, toast]);
+  }, [commit, toast, memberId]);
+
+  // Every other write. Sent straight away when nothing is ahead of it, so a form
+  // can still show "that name is taken"; queued when there is no answer.
+  useEffect(() => {
+    api.setWriter(async (method, path, body) => {
+      if (queueRef.current.length === 0 && navigator.onLine) {
+        const { status, body: reply } = await api.rawRequest(method, path, body, memberId);
+        if (status !== null) {
+          // Deleting what is already gone is what was asked for.
+          if (status < 300 || (status === 404 && method === "DELETE")) return;
+          throw new api.ApiRequestError(
+            status,
+            (reply as ApiError | null) ?? { error: "internal", message: "Something went wrong." },
+          );
+        }
+      }
+      const id = path.startsWith("/list/") ? path.slice(6) : null;
+      const real = id && realIds.current.get(id);
+      push({
+        kind: "call", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0,
+        method, path: real ? `/list/${real}` : path, body,
+      });
+      if (navigator.onLine) sync();
+    });
+  }, [push, sync, memberId]);
 
   // Background Sync would be the textbook answer here and is deliberately not
   // used: it is Chrome-only and absent on iOS Safari, so half this household
-  // would silently never sync. These four triggers work on both phones.
+  // would silently never sync. These triggers work on both phones.
   useEffect(() => {
     const goOnline = () => {
       setOnline(true);
@@ -162,46 +215,73 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
+    // The radio can be on with nothing behind it; api.ts reports what actually
+    // happened to the last request.
+    const onNetwork = (e: Event) => {
+      if (!(e as CustomEvent<boolean>).detail) return goOffline();
+      goOnline();
+      window.dispatchEvent(new Event("pantry:synced"));
+    };
+    window.addEventListener("pantry:network", onNetwork);
     document.addEventListener("visibilitychange", onVisible);
     if (navigator.onLine) sync();
 
     return () => {
       window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
+      window.removeEventListener("pantry:network", onNetwork);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [sync]);
 
-  const value: OutboxValue = {
-    online,
-    queue,
-    pending: queue.length,
-    syncing,
-    queueBuy: (entryId, qty, priceTotal) => {
-      push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId, qty, priceTotal });
-      if (navigator.onLine) sync();
-    },
-    queueSkip: (entryId) => {
-      push({ kind: "skip", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId });
-      if (navigator.onLine) sync();
-    },
-    queueAdd: (input) => {
-      const op = push({
-        kind: "add",
-        id: crypto.randomUUID(),
-        createdAt: nowSeconds(),
-        attempts: 0,
-        itemId: input.itemId ?? null,
-        customName: input.customName ?? null,
-        qty: input.qty ?? null,
-      });
-      if (navigator.onLine) sync();
-      return op;
-    },
-    hasQueuedResolution: (entryId) => isResolvedLocally(queue, entryId),
-    cancelQueued: (id) => commit(removeOp(queueRef.current, id)),
-    sync,
-  };
+  // Nothing announces that a dead connection started working again, so while
+  // cut off or holding work, look every so often.
+  const waiting = !online || queue.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (queueRef.current.length > 0) sync();
+      else api.rawRequest("GET", "/health");
+    }, 8_000);
+    return () => clearInterval(timer);
+  }, [waiting, sync]);
+
+  // Memoised: every screen that queues anything reads this, and a fresh object
+  // on each render would re-render all of them.
+  const value = useMemo<OutboxValue>(() => {
+    const realId = (id: string) => realIds.current.get(id) ?? id;
+    return {
+      online,
+      queue,
+      pending: queue.length,
+      syncing,
+      queueBuy: (entryId, qty, priceTotal) => {
+        push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId), qty, priceTotal });
+        if (navigator.onLine) sync();
+      },
+      queueSkip: (entryId) => {
+        push({ kind: "skip", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId) });
+        if (navigator.onLine) sync();
+      },
+      queueAdd: (input) => {
+        const op = push({
+          kind: "add",
+          id: crypto.randomUUID(),
+          createdAt: nowSeconds(),
+          attempts: 0,
+          itemId: input.itemId ?? null,
+          customName: input.customName ?? null,
+          qty: input.qty ?? null,
+        });
+        if (navigator.onLine) sync();
+        return op;
+      },
+      hasQueuedResolution: (entryId) => isResolvedLocally(queue, realId(entryId)),
+      cancelQueued: (id) => commit(removeOp(queueRef.current, id)),
+      sync,
+    };
+  }, [online, queue, syncing, push, commit, sync]);
 
   return <OutboxContext value={value}>{children}</OutboxContext>;
 }

@@ -1,12 +1,16 @@
 import { useState, useEffect, useCallback } from "react";
 import type { Category, Purchase } from "@shared/types";
 import * as api from "../api";
+import { formatQty, UNITS } from "../lib/units";
 import { parseQty, parseIntervalDays } from "../lib/numbers";
 import { parseMoney, toInputValue, formatMoney, CURRENCY_SYMBOL } from "../lib/money";
 import { Icon } from "./Icon";
 import { BottomSheet } from "../components/BottomSheet";
+import { formatWhen } from "../lib/utilities";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "./ConfirmSheet";
+import { LoadFailed } from "./LoadFailed";
+import { isOffline } from "../lib/cache";
 
 export function ItemDetailSheet({
   itemId,
@@ -25,7 +29,7 @@ export function ItemDetailSheet({
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const { toast } = useToast();
   const confirm = useConfirm();
 
@@ -41,31 +45,39 @@ export function ItemDetailSheet({
   const [isStaple, setIsStaple] = useState(true);
   const [price, setPrice] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    const load = async () => {
-      const [allItems, history] = await Promise.all([
-        api.getItems(),
-        api.getItemPurchases(itemId),
-      ]);
+  const fillForm = useCallback((from: NonNullable<typeof item>) => {
+    setName(from.name);
+    setCategoryId(from.categoryId);
+    setUnit(from.unit);
+    setDefaultQty(String(from.defaultQty));
+    setBrand(from.brand ?? "");
+    setNotes(from.notes ?? "");
+    setInterval(String(from.restockIntervalDays));
+    setLocked(from.intervalLocked);
+    setIsStaple(from.isStaple);
+    setPrice(toInputValue(from.defaultPrice));
+  }, []);
+
+  const load = useCallback(async () => {
+    setFailure(null);
+    try {
+      const [allItems, history] = await Promise.all([api.getItems(), api.getItemPurchases(itemId)]);
       const found = allItems.find((i) => i.id === itemId);
-      if (found) {
-        setItem(found);
-        setName(found.name);
-        setCategoryId(found.categoryId);
-        setUnit(found.unit);
-        setDefaultQty(String(found.defaultQty));
-        setBrand(found.brand ?? "");
-        setNotes(found.notes ?? "");
-        setInterval(String(found.restockIntervalDays));
-        setLocked(found.intervalLocked);
-        setIsStaple(found.isStaple);
-        setPrice(toInputValue(found.defaultPrice));
+      if (!found) {
+        setFailure("error");
+        return;
       }
+      setItem(found);
+      fillForm(found);
       setPurchases(history);
-    };
-    load();
-  }, [open, itemId]);
+    } catch (err) {
+      setFailure(isOffline(err) ? "offline" : "error");
+    }
+  }, [itemId, fillForm]);
+
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
@@ -84,15 +96,28 @@ export function ItemDetailSheet({
       });
       toast("Item updated");
       setEditing(false);
+      load(); // the sheet stays open, so it has to show what was just saved
       onUpdated();
     } catch (err) {
       toast(err instanceof api.ApiRequestError ? err.body.message : "Failed to save", "error");
     } finally {
       setSaving(false);
     }
-  }, [itemId, name, categoryId, unit, defaultQty, brand, notes, interval, locked, isStaple, price, toast, onUpdated]);
+  }, [itemId, name, categoryId, unit, defaultQty, brand, notes, interval, locked, isStaple, price, toast, onUpdated, load]);
 
+  // Confirmed because it is outright: purchase.item_id cascades, so the item's
+  // spend and consumption history goes with it.
   const handleDelete = useCallback(async () => {
+    const n = purchases.length;
+    const ok = await confirm({
+      title: `Delete ${item?.name ?? "this item"}?`,
+      message:
+        n > 0
+          ? `Its ${n} recorded ${n === 1 ? "purchase" : "purchases"} will go too, and stop counting towards Stats.`
+          : "It has no purchase history, so nothing else is lost.",
+      action: "Delete Item",
+    });
+    if (!ok) return;
     try {
       await api.deleteItem(itemId);
       toast(`${item?.name ?? "Item"} deleted`);
@@ -101,7 +126,7 @@ export function ItemDetailSheet({
     } catch (err) {
       toast(err instanceof api.ApiRequestError ? err.body.message : "Failed to delete", "error");
     }
-  }, [itemId, item, toast, onClose, onUpdated]);
+  }, [itemId, item, purchases.length, confirm, toast, onClose, onUpdated]);
 
   const handleDeletePurchase = useCallback(
     async (purchaseId: string) => {
@@ -125,7 +150,9 @@ export function ItemDetailSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} title={editing ? "Edit Item" : item?.name}>
-      {!item ? (
+      {!item && failure ? (
+        <LoadFailed offline={failure === "offline"} onRetry={load} />
+      ) : !item ? (
         <div className="py-8 text-center text-text-tertiary text-sm">Loading…</div>
       ) : editing ? (
         <div className="space-y-3">
@@ -158,8 +185,14 @@ export function ItemDetailSheet({
               <input
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
+                list="units"
                 className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
               />
+              <datalist id="units">
+                {UNITS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
             </label>
             <label className="block">
               <span className="text-xs font-medium text-text-secondary">Default Qty</span>
@@ -249,7 +282,10 @@ export function ItemDetailSheet({
 
           <div className="flex gap-2 pt-2">
             <button
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                fillForm(item); // drop what was typed
+                setEditing(false);
+              }}
               className="flex-1 py-2.5 rounded-xl border border-border text-sm font-medium text-text-secondary hover:bg-surface-sunken transition-colors"
             >
               Cancel
@@ -271,7 +307,7 @@ export function ItemDetailSheet({
               <p className="text-sm text-text-secondary">{item.brand}</p>
             )}
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-tertiary">
-              <span>{item.unit} × {item.defaultQty}</span>
+              <span>{formatQty(item.defaultQty, item.unit)}</span>
               <span aria-hidden="true">•</span>
               <span>Every {item.restockIntervalDays} days</span>
               {item.intervalLocked && (
@@ -297,66 +333,36 @@ export function ItemDetailSheet({
             )}
           </div>
 
-          {/* Actions. Delete is confirmed in place: it now removes the row
-              outright, and purchase.item_id cascades, so the item's spend and
-              consumption history goes with it. That is worth one deliberate tap. */}
-          {confirmingDelete ? (
-            <div className="rounded-xl border border-danger/30 bg-danger-bg/40 p-3">
-              <p className="text-sm text-text">
-                Delete {item.name}?
-              </p>
-              <p className="text-xs text-text-secondary mt-1">
-                {purchases.length > 0
-                  ? `Its ${purchases.length} recorded ${purchases.length === 1 ? "purchase" : "purchases"} will go too, and stop counting towards Insights.`
-                  : "It has no purchase history, so nothing else is lost."}
-              </p>
-              <div className="flex gap-2 mt-3">
-                <button
-                  onClick={() => setConfirmingDelete(false)}
-                  className="flex-1 py-2 rounded-lg bg-surface-raised border border-border text-sm font-medium text-text-secondary"
-                >
-                  Keep it
-                </button>
-                <button
-                  onClick={handleDelete}
-                  className="flex-1 py-2 rounded-lg bg-danger text-white text-sm font-semibold"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                onClick={() => setEditing(true)}
-                className="flex-1 py-2 rounded-xl bg-surface-sunken text-sm font-medium text-text hover:bg-border transition-colors"
-              >
-                Edit
-              </button>
-              <button
-                onClick={() => setConfirmingDelete(true)}
-                className="py-2 px-4 rounded-xl text-sm font-medium text-danger hover:bg-danger-bg transition-colors"
-              >
-                Delete
-              </button>
-            </div>
-          )}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setEditing(true)}
+              className="flex-1 py-2 rounded-xl bg-surface-sunken text-sm font-medium text-text hover:bg-border transition-colors"
+            >
+              Edit
+            </button>
+            <button
+              onClick={handleDelete}
+              className="py-2 px-4 rounded-xl text-sm font-medium text-danger hover:bg-danger-bg transition-colors"
+            >
+              Delete
+            </button>
+          </div>
 
           {/* Purchase history */}
           {purchases.length > 0 && (
             <div>
-              <h4 className="eyebrow mb-2">
+              <h3 className="eyebrow mb-2">
                 Purchase History
-              </h4>
+              </h3>
               <div className="space-y-1">
                 {purchases.slice(0, 10).map((p) => (
                   <div key={p.id} className="flex items-center justify-between py-1.5 text-sm">
                     <span className="text-text-secondary">
-                      {new Date(p.purchasedAt * 1000).toLocaleDateString()}
+                      {formatWhen(p.purchasedAt)}
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-text-tertiary">
-                        {p.qty} {p.unit}
+                        {formatQty(p.qty, p.unit)}
                       </span>
                       {p.priceTotal !== null && (
                         <span className="text-text font-medium">
@@ -366,8 +372,8 @@ export function ItemDetailSheet({
                       <button
                         type="button"
                         onClick={() => handleDeletePurchase(p.id)}
-                        title="Delete this purchase record"
-                        className="p-1 -mr-1 text-text-tertiary hover:text-danger rounded transition-colors"
+                        aria-label={`Delete purchase of ${new Date(p.purchasedAt * 1000).toLocaleDateString()}`}
+                        className="icon-button -mr-3 text-text-tertiary hover:text-danger rounded transition-colors"
                       >
                         <Icon name="close" className="w-3.5 h-3.5" />
                       </button>

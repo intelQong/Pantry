@@ -10,10 +10,7 @@ export interface Member {
   id: string;
   name: string;
   accentColor: string;
-  /** Superadmin profiles require a second passcode to switch into. */
   isAdmin: boolean;
-  /** True once that second passcode has actually been set. */
-  hasAdminPasscode: boolean;
 }
 
 export interface Category {
@@ -70,6 +67,8 @@ export interface ListEntry {
   displayName: string;
   categoryId: string | null;
   qty: number | null;
+  /** The item's unit; null for free text, which has no item yet. */
+  unit: string | null;
   note: string | null;
   addedBy: string | null;
   addedAt: number;

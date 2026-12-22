@@ -63,8 +63,8 @@ let partnerId: string;
 let actorCookie: string;
 
 beforeAll(async () => {
-  await json("/api/setup", { householdName: "Pings", passcode: "pingpong", memberNames: ["Sam", "Riley"] });
-  const login = cookieFrom(await json("/api/login", { passcode: "pingpong" }));
+  await json("/api/setup", { householdName: "Pings", memberNames: ["Sam", "Riley"] });
+  const login = "";
   const { members } = await (await get("/api/session", login)).json<{ members: Array<{ id: string }> }>();
   [actorId, partnerId] = [members[0]!.id, members[1]!.id];
   actorCookie = cookieFrom(await json("/api/profile", { memberId: actorId }, login));

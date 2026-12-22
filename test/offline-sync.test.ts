@@ -42,11 +42,10 @@ async function stage(name: string) {
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Our Kitchen",
-    passcode: "rice2026",
     memberNames: ["Sam", "Riley"],
   });
 
-  const loginCookie = cookieFrom(await json("/api/login", { passcode: "rice2026" }));
+  const loginCookie = "";
   const session = await get("/api/session", loginCookie);
   const { members } = await session.json<{ members: Array<{ id: string }> }>();
   memberCookie = cookieFrom(await json("/api/profile", { memberId: members[0]!.id }, loginCookie));
@@ -254,5 +253,48 @@ describe("replayable adds", () => {
     const names = (await mine.json<Array<{ displayName: string }>>()).map((e) => e.displayName);
     expect(names).toContain("Shared id");
     expect(names).not.toContain("Their thing");
+  });
+});
+
+describe("replaying creates made offline", () => {
+  it("adds an item once, under the id the phone gave it", async () => {
+    const body = { id: crypto.randomUUID(), name: "Offline Milk" };
+    const first = await json("/api/items", body, memberCookie);
+    const again = await json("/api/items", body, memberCookie);
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ id: body.id, unit: "litre" });
+  });
+
+  it("logs a spend once, however often it is sent", async () => {
+    const { itemId } = await stage("Offline Spend");
+    const body = { id: crypto.randomUUID(), itemId, priceTotal: 5000 };
+    await json("/api/purchases", body, memberCookie);
+    await json("/api/purchases", body, memberCookie);
+    const rows = await (await get(`/api/items/${itemId}/purchases`, memberCookie)).json<unknown[]>();
+    expect(rows).toHaveLength(1);
+  });
+});
+
+describe("a write sent under the wrong profile", () => {
+  const send = (member: string, clientId: string) =>
+    SELF.fetch("https://pantry.test/api/list", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: memberCookie, "X-Member": member },
+      body: JSON.stringify({ customName: "Whose Is This", clientId }),
+    });
+
+  it("is refused with a status the outbox keeps, and accepted from the right one", async () => {
+    const { memberId, members } = await (await get("/api/session", memberCookie)).json<{
+      memberId: string;
+      members: Array<{ id: string }>;
+    }>();
+    const other = members.find((m) => m.id !== memberId)!.id;
+
+    expect((await send(other, "wrong-member")).status).toBe(403);
+    const list = await (await get("/api/list", memberCookie)).json<Array<{ displayName: string }>>();
+    expect(list.map((e) => e.displayName)).not.toContain("Whose Is This");
+
+    expect((await send(memberId, "right-member")).status).toBe(201);
   });
 });

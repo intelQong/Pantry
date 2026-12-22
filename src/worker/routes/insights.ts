@@ -93,9 +93,8 @@ interface UsageRow {
  * Household-wide consumption and spend.
  *
  * Everything here reads the `purchase` table, which is written only when an
- * item is ticked off the list or logged directly. Free-text list entries have
- * no item_id and so record nothing -- that is deliberate, but it means the
- * numbers below describe tracked staples only.
+ * item is ticked off the list or logged directly. A free-text list entry becomes
+ * an item when it is bought, so it counts from then on.
  *
  * Aggregation happens in SQL rather than by pulling rows into the Worker: a
  * household accumulates a few thousand purchases over years, and shipping all

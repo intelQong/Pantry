@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 interface ConfirmRequest {
   title: string;
@@ -23,6 +24,8 @@ export const useConfirm = () => useContext(ConfirmContext);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  useDialogFocus(sheet, request !== null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
 
   const confirm = useCallback<Confirm>((next) => {
@@ -56,22 +59,24 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {request && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center animate-fade-in"
-          style={{ backgroundColor: "oklch(0 0 0 / 0.4)" }}
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 animate-fade-in"
           onClick={(e) => e.target === e.currentTarget && answer(false)}
         >
           <div
+            ref={sheet}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-title"
-            className="w-full max-w-lg px-3 pb-3 safe-bottom flex flex-col gap-2 animate-slide-up"
+            aria-describedby={request.message ? "confirm-message" : undefined}
+            className="outline-none! w-full max-w-lg px-3 pb-3 safe-bottom flex flex-col gap-2 animate-slide-up"
           >
             <div className="rounded-xl bg-surface-overlay shadow-xl overflow-hidden text-center">
               <div className="px-5 py-4">
                 <p id="confirm-title" className="text-sm font-semibold text-text-secondary">
                   {request.title}
                 </p>
-                {request.message && <p className="text-sm text-text-tertiary mt-1">{request.message}</p>}
+                {request.message && <p id="confirm-message" className="text-sm text-text-tertiary mt-1">{request.message}</p>}
               </div>
               <button
                 onClick={() => answer(true)}

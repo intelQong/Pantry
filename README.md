@@ -10,7 +10,7 @@ A shared restock app for a household. Pantry learns how fast you use each staple
 before it runs out, and keeps one shopping list in sync on every phone, including offline in the shop.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-308%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
+[![Tests](https://img.shields.io/badge/tests-339%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
@@ -97,16 +97,16 @@ item and a running total. The screen stays awake.
 <td width="50%" valign="top">
 
 #### 📶 Works without signal
-The app shell is cached and recent data is kept on the device. Actions taken offline are
-queued and replayed in order when the connection returns.
+Every screen opens from its last saved copy, with unsent changes shown on top. Every write
+is queued until it can be sent, and each one stays with the person who made it.
 
 #### 📊 Spending insights
 Spending by category and by day, week or month, plus how fast each item is used. A
 receipt total can be split across the items it paid for.
 
 #### 🧾 Bills, kept apart
-Gas, electricity and wifi have their own screen. They are paid up front, so they never
-count towards spending or the month's grocery bill. The gas cylinder has no due date,
+The Bills screen leads with last month's groceries, the bill due now. Gas, electricity
+and wifi are paid up front, so they never count towards spending or the grocery bill. The gas cylinder has no due date,
 because it lasts as long as it lasts.
 
 #### 🥫 Product icons and audit trail
@@ -217,7 +217,7 @@ in application code.
 |---|---|
 | **Runtime** | Cloudflare Workers |
 | **API** | Hono 4 |
-| **Database** | Cloudflare D1 (SQLite), with 12 versioned migrations |
+| **Database** | Cloudflare D1 (SQLite), with 13 versioned migrations |
 | **Client** | React 19, TypeScript, Vite, Tailwind CSS 4, styled to Apple's iOS Human Interface Guidelines |
 | **Push** | Web Push via `web-push-neo` (`aes128gcm` with VAPID) |
 | **Tests** | Vitest 4 with `@cloudflare/vitest-pool-workers`, running a real Worker against a real D1 |
@@ -237,6 +237,7 @@ npm install
 
 # 2. Set up local secrets (see Configuration below)
 cp .dev.vars.example .dev.vars
+echo 'ACCESS_OFF=true' >> .dev.vars   # nothing sits in front of the Worker locally
 
 # 3. Create the local database
 npm run db:migrate:local
@@ -279,6 +280,8 @@ Open **http://localhost:5173**. The first run walks you through setting up the h
 | `SESSION_SECRET` | Signs session cookies. Generate one with `openssl rand -base64 32`. |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | The Web Push key pair. Generate it once with `web-push-neo`. |
 | `VAPID_SUBJECT` | A `mailto:` contact address for push services |
+| `ACCESS_TEAM` / `ACCESS_AUD` | Your Cloudflare Access team address and the application's audience tag. These aren't secret and are set under `vars` in `wrangler.jsonc`. |
+| `ACCESS_OFF` | Set it to `true` **only in `.dev.vars` and tests**, where there is no Access in front of the Worker. Never set it in production. |
 
 Use `.dev.vars` locally (it is git-ignored). In production, use `npx wrangler secret put <NAME>`.
 
@@ -297,6 +300,11 @@ npm run db:migrate:remote
 npx wrangler secret put SESSION_SECRET  # repeat for the three VAPID_* secrets
 npm run deploy
 ```
+
+Then, in **Cloudflare Zero Trust**, add an Access application for the app's hostname,
+with a passkey login and a policy that lets in only your household. Put your team
+address and the application's audience tag in `ACCESS_TEAM` and `ACCESS_AUD` in
+`wrangler.jsonc`, then deploy again.
 
 > [!IMPORTANT]
 > On iPhone, notifications work only after the app is **added to the Home Screen**
@@ -318,8 +326,8 @@ npm test && npm run typecheck
 ```
 
 ```text
- Test Files  21 passed (21)
-      Tests  308 passed (308)
+ Test Files  24 passed (24)
+      Tests  339 passed (339)
 ```
 
 The tests run inside a **real Worker runtime against a real D1 database**, not mocks.
@@ -329,7 +337,8 @@ Each test file gets its own isolated database. Coverage includes:
 - **Idempotency:** double-taps, retries and replayed offline purchases
 - **Household isolation:** no query reaches outside its household
 - **Push:** round-trip decryption with a separate RFC 8291 implementation, plus pruning of dead subscriptions
-- **Offline sync:** outbox ordering and replay
+- **Offline sync:** outbox ordering and replay, and work kept with the member who did it
+- **Sign-in:** Cloudflare Access token checks, and writes refused under the wrong profile
 - **Money and bills:** integer arithmetic, and utilities kept out of spending
 
 ---
@@ -353,9 +362,9 @@ any action attributed to a person requires.
 |---|---|---|
 | `GET` | `/session` | none |
 | `POST` | `/setup` | none (first run only) |
-| `POST` | `/login` · `/logout` | none |
+| `GET` | `/login` (returns to the app once signed in) | none |
+| `POST` | `/logout` | none |
 | `POST` | `/profile` | session |
-| `POST` | `/profile/passcode` | member |
 | `GET` | `/items` · `/categories` | session |
 | `GET` | `/today` | member |
 | `POST` | `/items` | member |
@@ -395,7 +404,8 @@ pantry/
 │   │   ├── activity.ts    Notifications for list adds and purchases
 │   │   ├── push.ts        Web Push delivery and dead-subscription pruning
 │   │   ├── audit.ts       Audit-log writer
-│   │   ├── auth.ts        Passcode hashing and signed sessions
+│   │   ├── access.ts      Checks the Cloudflare Access token
+│   │   ├── auth.ts        Signed cookie for the picked profile
 │   │   └── routes/        auth, items, list, purchases, insights, push, audit
 │   └── client/
 │       ├── screens/       Today, Shopping List, Shop Mode, Inventory, Stats, History, Bills, Settings
@@ -411,8 +421,9 @@ pantry/
 
 | Area | Approach |
 |---|---|
-| **Authentication** | No user accounts. A household shares one passcode, hashed with **PBKDF2-SHA256 at 100,000 iterations** (the most Workers allows) and a random salt. The owner's profile can have a second passcode of its own. |
-| **Sessions** | HMAC-signed `HttpOnly` cookies |
+| **Sign-in** | **Cloudflare Access** decides who gets in, using a **passkey**. The Worker checks Access's signed token again on every API request and refuses anything without one, so if the Access application is removed by mistake, the app closes instead of opening to everyone. Once in, either person can pick either profile. |
+| **Profiles** | Each write names the member who made it, and the server refuses one sent under the wrong profile |
+| **Sessions** | An HMAC-signed `HttpOnly` cookie remembers which profile was picked |
 | **Data isolation** | Every query is scoped to the household and uses bound parameters |
 | **Secrets** | Never committed. `.dev.vars` is git-ignored, and production secrets live in Wrangler's secret store. |
 

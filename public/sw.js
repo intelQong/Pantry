@@ -8,25 +8,49 @@
 // belongs in a worker that also has to stay simple enough to reason about
 // while handling push.
 //
-// No build step generates a precache manifest. Vite content-hashes every file
-// under /assets/, so those URLs are immutable and cache-first is exactly right
-// for them; everything else is a fixed, known path.
+// No build step generates a precache manifest: index.html already names every
+// file the app needs, so cacheShell() reads them out of it. Vite content-hashes
+// everything under /assets/, so those URLs are immutable and cache-first is
+// exactly right for them; everything else is a fixed, known path.
 
 // Bump to retire every cached shell file, e.g. after an icon changes: icons
 // are served cache-first, so without a bump installed apps keep the old one.
-const VERSION = "pantry-v3";
+const VERSION = "pantry-v4";
 const SHELL = `${VERSION}-shell`;
 const ASSETS = `${VERSION}-assets`;
 
 // The paths that have no hash in their name and so must be named explicitly.
 const SHELL_URLS = [
-  "/",
   "/manifest.json",
   "/icon-192.png",
   "/icon-512.png",
   "/icon.svg",
   "/apple-touch-icon.png",
 ];
+
+/**
+ * Stores the page together with the scripts and styles it names.
+ *
+ * The files go in first and the page last: a new index.html saved without its
+ * new bundle would open to a blank screen offline, which is worse than the
+ * previous version. If any file fails, the old page stays.
+ */
+async function cacheShell(res) {
+  if (!res.ok || res.redirected) return;
+  const html = await res.clone().text();
+  // A shop wifi's sign-in page also answers 200.
+  if (!html.includes('id="root"')) return;
+  const urls = html.match(/\/assets\/[^"']+/g) ?? [];
+
+  const assets = await caches.open(ASSETS);
+  await Promise.all(
+    urls.map(async (url) => (await assets.match(url)) ?? assets.add(url)),
+  );
+  await (await caches.open(SHELL)).put("/", res);
+  for (const old of await assets.keys()) {
+    if (!urls.includes(new URL(old.url).pathname)) await assets.delete(old);
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -36,6 +60,10 @@ self.addEventListener("install", (event) => {
       // leave the app with no offline shell at all. Each URL is added on its
       // own so a missing icon costs only that icon.
       .then((cache) => Promise.all(SHELL_URLS.map((url) => cache.add(url).catch(() => {}))))
+      // Rejecting here makes the browser retry the install later, rather than
+      // calling itself ready with nothing to open offline.
+      .then(() => fetch("/", { cache: "reload" }))
+      .then(cacheShell)
       .then(() => self.skipWaiting()),
   );
 });
@@ -59,20 +87,24 @@ self.addEventListener("fetch", (event) => {
   // The API is never cached here. A stale list served silently from a cache is
   // worse than a failed request the app can see and handle: the app falls back
   // to its own snapshot and can then say the data is stale.
-  if (url.pathname.startsWith("/api/")) return;
+  // /cdn-cgi/ is Cloudflare's sign-in, which has to reach the network.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/cdn-cgi/")) return;
 
   // Navigations: network first, so a running deploy is picked up immediately,
   // falling back to the cached shell. Mirrors the SPA fallback that
   // wrangler.jsonc already does server-side (not_found_handling).
   if (request.mode === "navigate") {
+    const live = fetch(request);
+    event.waitUntil(live.then((res) => cacheShell(res.clone())).catch(() => {}));
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(SHELL).then((cache) => cache.put("/", copy));
-          return res;
-        })
-        .catch(() => caches.match("/").then((hit) => hit ?? Response.error())),
+      (async () => {
+        const saved = await caches.match("/");
+        if (!saved) return live;
+        // One bar of signal can hang for a minute. Give the network a moment,
+        // then open what is already here.
+        const slow = new Promise((resolve) => setTimeout(resolve, 3000, saved));
+        return Promise.race([live.catch(() => saved), slow]);
+      })(),
     );
     return;
   }

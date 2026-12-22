@@ -40,9 +40,6 @@ export function JarClipDef() {
  * @param fill 0 to 1, or null for an item with no cycle to show yet, which is
  * drawn hollow with a dashed rim rather than as an empty jar -- "nobody has
  * bought this" and "you have run out" are different things.
- */
-/**
- * @param fill 0 to 1, or null for an item with no cycle to show yet.
  * @param urgent Draw at full strength. A jar that is empty or nearly so has
  * almost no liquid left to carry its colour, which would make the items that
  * need attention the faintest things on the shelf. The rim takes over instead:

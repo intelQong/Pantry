@@ -24,6 +24,13 @@
     }
   ],
 
+  // Who may sign in is set in Cloudflare Zero Trust, on the "Pantry" application.
+  // Neither value is secret; the Worker uses them to check Access's signature.
+  "vars": {
+    "ACCESS_TEAM": "https://intelqong.cloudflareaccess.com",
+    "ACCESS_AUD": "575c4c1c2a627d17e1e2afc35bfa1e469206784635afef0027840696a37f0240"
+  },
+
   // Hourly sweep: decides which member is due a restock digest in their own
   // local timezone, then sends Web Push. See src/worker/cron.ts.
   "triggers": {

@@ -10,7 +10,8 @@ import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
 import { ItemDetailSheet } from "../components/ItemDetailSheet";
 import { AddItemSheet } from "../components/AddItemSheet";
-import { readSnapshot, writeSnapshot, isOffline } from "../lib/cache";
+import { isOffline } from "../lib/cache";
+import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { jarFill, jarCaption } from "../lib/jar";
 
 /**
@@ -27,30 +28,19 @@ const TONE: Record<RestockStatus, string> = {
 export function PantryScreen({ categories }: { categories: Category[] }) {
   const [items, setItems] = useState<ItemWithStatus[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
 
   const fetchItems = useCallback(async () => {
-    setFailed(false);
+    setFailure(null);
     try {
       // Bills have their own tab; Item.isUtility exists so this screen stays groceries.
       const fetched = (await api.getItems()).filter((i) => !i.isUtility);
-      writeSnapshot("items", fetched);
       setItems(fetched);
     } catch (err) {
-      // Read-only offline. Editing an item, or adding one, still needs the
-      // network -- those sheets say so themselves when their save fails.
-      // A failure that is not the network is the server erroring. Falling back
-      // to the cache there would show a stale list as though it were live, and
-      // rethrowing (as this used to) escapes the effect as an unhandled
-      // rejection and leaves the screen claiming the pantry is empty.
-      if (!isOffline(err)) {
-        setFailed(true);
-        return;
-      }
-      setItems(readSnapshot<ItemWithStatus[]>("items")?.value ?? []);
+      setFailure(isOffline(err) ? "offline" : "error");
     } finally {
       setLoading(false);
     }
@@ -59,6 +49,7 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+  useReloadOnSync(fetchItems);
 
   /**
    * The shelves: one section per category, in the aisle order the API already
@@ -101,7 +92,7 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
   const matchCount = shelves.reduce((n, s) => n + s.rows.length, 0);
 
   if (loading) return <LoadingSpinner />;
-  if (failed) return <LoadFailed offline={false} onRetry={fetchItems} />;
+  if (failure) return <LoadFailed offline={failure === "offline"} onRetry={fetchItems} />;
 
   return (
     <div>
@@ -129,17 +120,21 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
 
       {/* Search */}
       <div className="px-4 mb-4">
-        <div className="flex items-center gap-2 bg-surface-sunken rounded-xl px-3 py-2 focus-within:border-accent-400 transition-all">
+        <div className="flex items-center gap-2 field-group bg-surface-sunken rounded-xl px-3">
           <Icon name="search" className="w-4 h-4 text-text-tertiary shrink-0" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search inventory…"
-            className="flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-tertiary"
+            aria-label="Search inventory"
+            className="flex-1 min-w-0 bg-transparent text-base text-text outline-none placeholder:text-text-tertiary"
           />
           {search && (
-            <button onClick={() => setSearch("")} className="text-text-tertiary hover:text-text">
+            <button
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+              className="icon-button -mr-3 text-text-tertiary hover:text-text">
               <Icon name="close" className="w-4 h-4" strokeWidth={1.5} />
             </button>
           )}
@@ -166,7 +161,7 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
         <div className="px-4">
           {shelves.map(({ cat, rows }) => (
             <section key={cat?.id ?? "none"} className="mb-5">
-              <h3 className="flex items-center gap-2 eyebrow px-1 mb-2">
+              <h2 className="flex items-center gap-2 eyebrow px-1 mb-2">
                 {cat && (
                   <span
                     className="w-2 h-2 rounded-full"
@@ -174,7 +169,7 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
                   />
                 )}
                 {cat?.name ?? "Other"}
-              </h3>
+              </h2>
 
               {/* No column gap: each cell draws its own shelf rule, and with
                   the cells touching those rules join into one line per row. */}
@@ -192,8 +187,8 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
                     {/* The product's icon sits on the jar like a label. */}
                     <span className="relative">
                       <Jar fill={jarFill(item)} urgent={item.status !== "ok"} className="w-14" />
-                      <span className="absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface-raised/90 p-1 shadow-sm">
-                        <ProductIcon name={item.name} size="sm" />
+                      <span className="absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 flex">
+                        <ProductIcon name={item.name} color={cat?.color} size="sm" />
                       </span>
                     </span>
                     <span className="mt-1.5 w-full truncate px-1 text-xs font-medium text-text">

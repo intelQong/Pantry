@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import type { Category, ItemWithStatus, InsightsResponse, PurchaseWithItem } from "@shared/types";
 import * as api from "../api";
+import { formatQty } from "../lib/units";
 import { Icon } from "../components/Icon";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
 import { formatMoney } from "../lib/money";
+import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
-import { groupByDay, groupByWeek, groupByMonth } from "../lib/utilities";
+import { groupByDay, groupByWeek, groupByMonth, formatWhen } from "../lib/utilities";
 import { LogSpendSheet } from "../components/LogSpendSheet";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/ConfirmSheet";
@@ -54,7 +56,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
         api.getInsights(),
         // Groceries only: bills are paid up front and live on the Bills screen,
         // so counting them here would overstate the month's shop bill.
-        api.getPurchases().catch(() => []),
+        api.getPurchases(),
       ]);
       setItems(all);
       setListItemIds(
@@ -63,11 +65,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
       setData(insights);
       setPurchases(allPurchases);
     } catch (err) {
-      // Every figure on this screen is aggregated server-side over the whole
-      // purchase history, so there is nothing meaningful to cache: a stale
-      // spend total looks exactly like a current one and would be believed.
-      // Saying so is the only honest option -- and rethrowing here used to
-      // leave the screen on its spinner for good.
+      // Offline this only happens when nothing has been saved yet.
       setFailure(isOffline(err) ? "offline" : "error");
     }
   }, []);
@@ -94,6 +92,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
   useEffect(() => {
     load();
   }, [load]);
+  useReloadOnSync(load);
 
   const stats = useMemo(() => {
     if (!items) return null;
@@ -303,7 +302,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                 </div>
 
                 <div className="text-right shrink-0">
-                  <span className="block text-[0.6875rem] uppercase tracking-wider text-text-tertiary font-medium">
+                  <span className="block text-xs text-text-tertiary font-medium">
                     All-time total
                   </span>
                   <span className="numeral text-sm font-semibold text-text-secondary">
@@ -333,8 +332,9 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                         setSelectedPeriodKey(p.key);
                         setExpandedPeriod(p.key);
                       }}
-                      className="flex-1 flex flex-col items-center gap-1.5 min-w-0 h-full group focus:outline-none"
-                      title={`${p.label}: ${formatMoney(p.total)}`}
+                      className="flex-1 flex flex-col items-center gap-1.5 min-w-0 h-full group"
+                      aria-label={`${p.label}: ${formatMoney(p.total)}`}
+                      aria-pressed={isActive}
                     >
                       <div className="w-full flex-1 flex items-end">
                         <div
@@ -372,7 +372,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
               <div className="mt-4 pt-4 border-t border-border-subtle">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="eyebrow text-text">
-                    Detailed Spend · {cadence === "day" ? "Day by Day" : cadence === "week" ? "Week by Week" : "Month by Month"}
+                    {cadence === "day" ? "Day by day" : cadence === "week" ? "Week by week" : "Month by month"}
                   </h3>
                   <span className="text-xs text-text-tertiary">
                     {detailedPeriods.length} {detailedPeriods.length === 1 ? "period" : "periods"}
@@ -440,7 +440,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                                     <div className="min-w-0 flex-1 pr-2">
                                       <span className="font-medium text-text block truncate">{p.itemName}</span>
                                       <span className="text-text-tertiary">
-                                        {p.qty} {p.unit}
+                                        {formatQty(p.qty, p.unit)} · {formatWhen(p.purchasedAt)}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
@@ -450,8 +450,8 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                                       <button
                                         type="button"
                                         onClick={() => handleDeletePurchase(p)}
-                                        title={`Delete ${p.itemName}`}
-                                        className="p-1 -mr-1 text-text-tertiary hover:text-danger rounded transition-colors"
+                                        aria-label={`Delete ${p.itemName}`}
+                                        className="icon-button -mr-3 text-text-tertiary hover:text-danger rounded transition-colors"
                                       >
                                         <Icon name="close" className="w-3.5 h-3.5" />
                                       </button>
@@ -494,8 +494,8 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                     <span className="block text-sm font-medium text-text truncate">{u.name}</span>
                     <span className="block text-xs text-text-tertiary mt-0.5">
                       {u.qtyPerMonth !== null
-                        ? `≈ ${u.qtyPerMonth} ${u.unit} a month`
-                        : `${u.totalQty} ${u.unit} so far`}
+                        ? `≈ ${formatQty(u.qtyPerMonth, u.unit)} a month`
+                        : `${formatQty(u.totalQty, u.unit)} so far`}
                       {u.medianGapDays !== null && ` · every ~${u.medianGapDays}d`}
                     </span>
                   </span>

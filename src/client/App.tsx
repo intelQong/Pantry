@@ -3,7 +3,7 @@ import type { Member, Category } from "@shared/types";
 import * as api from "./api";
 import type { SessionResponse } from "./api";
 import { useRouter } from "./hooks/useRouter";
-import { readSnapshot, writeSnapshot, isOffline } from "./lib/cache";
+import { readSnapshot, writeSnapshot, clearSnapshots, isOffline } from "./lib/cache";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmSheet";
 import { OutboxProvider } from "./components/Outbox";
@@ -37,22 +37,25 @@ interface SessionSnapshot {
   categories: Category[];
 }
 
-// Restore saved theme on load
-function applyStoredTheme() {
-  const stored = localStorage.getItem("pantry-theme");
-  if (stored === "dark" || stored === "light") {
-    document.documentElement.classList.add(stored);
-  }
-}
-
 export function App() {
-  const [state, setState] = useState<AppState>({ phase: "loading" });
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [state, setState] = useState<AppState>(() => {
+    // Opens straight from the last session, so a launch never waits on the
+    // network. boot() then confirms it, or sends this device to the login.
+    const last = readSnapshot<SessionSnapshot>("session")?.value;
+    return last ? { phase: "ready", ...last } : { phase: "loading" };
+  });
+  const [categories, setCategories] = useState<Category[]>(
+    () => readSnapshot<SessionSnapshot>("session")?.value.categories ?? [],
+  );
   const { route, navigate } = useRouter();
 
   const boot = useCallback(async () => {
     try {
       const session: SessionResponse = await api.getSession();
+
+      // The server says nobody is signed in here, so the saved copy goes too:
+      // otherwise the next launch would open on this household's data.
+      if (session.needsSetup || !session.authenticated || !session.memberId) clearSnapshots();
 
       if (session.needsSetup) {
         setState({ phase: "setup" });
@@ -84,15 +87,19 @@ export function App() {
       };
       writeSnapshot<SessionSnapshot>("session", { ...ready, categories: cats });
       setState({ phase: "ready", ...ready });
+      // After the first screen has had the connection to itself.
+      setTimeout(api.warmCache, 1500);
     } catch (err) {
-      // A failure with an HTTP status behind it is a real answer -- a dead
-      // session, a household that no longer exists -- and still means log in.
+      // A 4xx is a real answer -- a dead session, a household that no longer
+      // exists -- and still means log in. A 5xx says nothing about the session.
       //
       // A failure with no status means the request never left the phone, which
       // is the normal state in a shop. Sending someone to a login screen they
       // cannot complete would put the app out of reach at exactly the moment
       // they walked in to use it, so the last known session opens instead.
-      const snapshot = isOffline(err) ? readSnapshot<SessionSnapshot>("session") : null;
+      const snapshot = isOffline(err) || (err instanceof api.ApiRequestError && err.status >= 500)
+        ? readSnapshot<SessionSnapshot>("session")
+        : null;
       if (snapshot) {
         setCategories(snapshot.value.categories);
         setState({
@@ -104,14 +111,28 @@ export function App() {
         return;
       }
 
+      if (!isOffline(err)) clearSnapshots();
       setState({ phase: "login", householdName: "Home", members: [] });
     }
   }, []);
 
   useEffect(() => {
-    applyStoredTheme();
     boot();
   }, [boot]);
+
+  // A sign-in can run out while the app is open. Unsent work stays in the outbox.
+  useEffect(() => {
+    const out = () => {
+      clearSnapshots();
+      setState((s) => ({
+        phase: "login",
+        householdName: "householdName" in s ? s.householdName : "Home",
+        members: [],
+      }));
+    };
+    window.addEventListener("pantry:signed-out", out);
+    return () => window.removeEventListener("pantry:signed-out", out);
+  }, []);
 
   return (
     <ToastProvider>
@@ -125,7 +146,7 @@ export function App() {
       {state.phase === "setup" && <SetupScreen onDone={boot} />}
 
       {state.phase === "login" && (
-        <LoginScreen householdName={state.householdName} onDone={boot} />
+        <LoginScreen householdName={state.householdName} />
       )}
 
       {state.phase === "pick_profile" && (
@@ -133,7 +154,7 @@ export function App() {
       )}
 
       {state.phase === "ready" && (
-        <OutboxProvider>
+        <OutboxProvider memberId={state.memberId}>
         <SyncBanner />
         <Shell route={route} navigate={navigate}>
           {route.page === "today" && (

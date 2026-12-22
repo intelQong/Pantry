@@ -7,6 +7,12 @@ export interface Env {
   /** HMAC key for session cookies. `wrangler secret put SESSION_SECRET`. */
   SESSION_SECRET: string;
 
+  /** Cloudflare Access: the team's address and this application's audience tag. */
+  ACCESS_TEAM?: string;
+  ACCESS_AUD?: string;
+  /** "true" only in .dev.vars and tests, where nothing sits in front of the Worker. */
+  ACCESS_OFF?: string;
+
   /** Web Push (VAPID). Generated in Phase 3, stored as secrets. */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;

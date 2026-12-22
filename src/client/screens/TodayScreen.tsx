@@ -5,10 +5,10 @@ import * as api from "../api";
 import { Icon, type IconName } from "../components/Icon";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { LoadFailed } from "../components/LoadFailed";
-import { StatusStrip } from "../components/StatusStrip";
+import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { useToast } from "../components/Toast";
 import { useOutbox } from "../components/Outbox";
-import { readSnapshot, writeSnapshot, isOffline } from "../lib/cache";
+import { isOffline } from "../lib/cache";
 import { pickSplash, greeting } from "../lib/splashes";
 
 type UrgencyGroup = "overdue" | "due" | "due_soon";
@@ -37,8 +37,7 @@ export function TodayScreen({
   const [dueUtilities, setDueUtilities] = useState<ItemWithStatus[]>([]);
   const [listCount, setListCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [stale, setStale] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [adding, setAdding] = useState<Set<string>>(new Set());
   const { toast } = useToast();
   const { queueAdd } = useOutbox();
@@ -50,38 +49,16 @@ export function TodayScreen({
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const load = useCallback(async () => {
-    setFailed(false);
+    setFailure(null);
     try {
-      const [today, list, allItems] = await Promise.all([
-        api.getToday(),
-        api.getList(),
-        api.getItems().catch(() => []),
-      ]);
-      writeSnapshot("today", today);
-      writeSnapshot("list", list);
-      setItems(today);
+      const [list, allItems] = await Promise.all([api.getList(), api.getItems()]);
+      setItems(api.todayFrom(allItems));
       setDueUtilities(allItems.filter((i) => i.isUtility && i.status !== "ok"));
       setListCount(list.length);
-      setStale(false);
     } catch (err) {
-      // This is the landing screen, so with no connection it is the first thing
-      // seen. An empty one reads as "the app is broken" rather than "the phone
-      // has no signal", which is why it shows the last known pantry instead --
-      // labelled, so nothing here is mistaken for live.
-      // A failure that is not the network is the server erroring. Falling back
-      // to the cache there would show a stale list as though it were live, and
-      // rethrowing (as this used to) escapes the effect as an unhandled
-      // rejection and leaves the screen claiming the pantry is empty.
-      if (!isOffline(err)) {
-        setFailed(true);
-        return;
-      }
-      const cached = readSnapshot<ItemWithStatus[]>("today");
-      if (cached) {
-        setItems(cached.value);
-        setListCount(readSnapshot<unknown[]>("list")?.value.length ?? 0);
-        setStale(true);
-      }
+      // Offline with nothing saved yet, or the server erroring. Either way an
+      // empty screen would claim the pantry is empty.
+      setFailure(isOffline(err) ? "offline" : "error");
     } finally {
       setLoading(false);
     }
@@ -90,6 +67,7 @@ export function TodayScreen({
   useEffect(() => {
     load();
   }, [load]);
+  useReloadOnSync(load);
 
   const handleAdd = useCallback(
     async (item: ItemWithStatus) => {
@@ -113,7 +91,7 @@ export function TodayScreen({
   );
 
   if (loading) return <LoadingSpinner />;
-  if (failed) return <LoadFailed offline={false} onRetry={load} />;
+  if (failure) return <LoadFailed offline={failure === "offline"} onRetry={load} />;
 
   const total = items.length;
   const urgent = items.filter((i) => i.status !== "ok");
@@ -128,7 +106,7 @@ export function TodayScreen({
       <header className="px-5 pt-7 pb-6">
         <div className="flex items-start justify-between">
           <div>
-            <p className="eyebrow mb-2">
+            <p className="text-sm text-text-secondary mb-1">
               {new Date().toLocaleDateString(undefined, {
                 weekday: "long",
                 day: "numeric",
@@ -152,77 +130,38 @@ export function TodayScreen({
       </header>
 
       <div className="px-4 space-y-3">
-        {/* Pantry / Inventory tally ------------------------------------ */}
-        <section className="card p-4">
-          <div className="flex items-baseline justify-between mb-3">
-            <h2 className="eyebrow">Inventory</h2>
-            {/* Due dates move with the clock, so a cached inventory goes wrong
-                quietly. Better to say the numbers are old than to show them
-                as though they were checked just now. */}
-            <span className="numeral text-sm text-text-secondary">
-              {stale ? "Last seen offline" : `${total} ${total === 1 ? "staple" : "staples"}`}
-            </span>
-          </div>
+        {/* Where everything stands, and one tap to it. */}
+        <div className="grid grid-cols-2 gap-3">
+          <SummaryTile icon="basket" tint="bg-vivid-blue" count={listCount} label="To buy" onClick={() => onNavigate("list")} />
+          <SummaryTile icon="alert" tint="bg-vivid-orange" count={urgent.length} label="Running low" onClick={() => onNavigate("inventory")} />
+          <SummaryTile icon="box" tint="bg-vivid-green" count={total - urgent.length} label="Stocked" onClick={() => onNavigate("inventory")} />
+          <SummaryTile icon="zap" tint="bg-vivid-purple" count={dueUtilities.length} label="Bills due" onClick={() => onNavigate("utilities")} />
+        </div>
 
-          {total === 0 ? (
-            <p className="text-sm text-text-secondary">
-              Nothing tracked yet.{" "}
-              <button
-                onClick={() => onNavigate("inventory")}
-                className="text-accent-text font-medium underline underline-offset-2"
-              >
-                Add your staples
-              </button>{" "}
-              and Pantry starts watching them.
-            </p>
-          ) : (
-            /* One glance tells you how the inventory sits. Shared with Inventory. */
-            <StatusStrip items={items} />
-          )}
-        </section>
+        {total === 0 && (
+          <section className="card p-4 text-sm text-text-secondary">
+            Nothing tracked yet.{" "}
+            <button
+              onClick={() => onNavigate("inventory")}
+              className="text-accent-text font-medium underline underline-offset-2"
+            >
+              Add your staples
+            </button>{" "}
+            and Pantry starts watching them.
+          </section>
+        )}
 
-        {/* Shop list ---------------------------------------------------- */}
-        <button
-          onClick={() => onNavigate("list")}
-          className="w-full flex items-center gap-3 card p-4 text-left hover:border-border transition-colors active:scale-[0.99]"
-        >
-          <span className="shrink-0 w-9 h-9 rounded-xl bg-accent-50 text-accent-text flex items-center justify-center">
-            <Icon name="basket" />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-sm font-medium text-text">
-              {listCount === 0 ? "Shop list is empty" : `${listCount} on the shop list`}
-            </span>
-            <span className="block text-xs text-text-tertiary mt-0.5">
-              {listCount === 0 ? "Add what you need before the next trip" : "Ready when you are"}
-            </span>
-          </span>
-          <Icon name="chevron" className="w-4 h-4 shrink-0 text-text-tertiary" />
-        </button>
-
-        {/* Bills Due ---------------------------------------------------- */}
         {dueUtilities.length > 0 && (
-          <section className="card p-4 border border-status-due-soon/30 bg-surface-raised">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold text-status-due">
-                <Icon name="zap" className="w-4 h-4 text-accent-500" strokeWidth={2} />
-                Bills Due · {dueUtilities.length}
-              </h2>
-              <button
-                onClick={() => onNavigate("utilities")}
-                className="text-xs font-medium text-accent-text hover:underline"
-              >
-                View Bills →
-              </button>
-            </div>
-            <div className="space-y-2">
+          <section className="pt-2">
+            <h2 className="eyebrow px-1 mb-2">Bills due</h2>
+            <ul className="grouped">
               {dueUtilities.map((util) => (
-                <div
-                  key={util.id}
-                  className="flex items-center justify-between py-2 px-3 rounded-xl bg-surface-sunken border border-border-subtle"
-                >
-                  <div className="min-w-0 flex-1 pr-2">
-                    <p className="text-sm font-medium text-text truncate">{util.name}</p>
+                <li key={util.id} className="flex items-center gap-3 py-2.5 px-4">
+                  <span className="w-9 h-9 rounded-[28%] bg-vivid-purple text-white flex items-center justify-center shrink-0">
+                    <Icon name="zap" className="w-5 h-5" strokeWidth={2} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-medium text-text truncate">{util.name}</p>
                     <p className="text-xs text-text-tertiary">
                       {util.daysUntilDue === null
                         ? "Payment due"
@@ -235,13 +174,14 @@ export function TodayScreen({
                   </div>
                   <button
                     onClick={() => onNavigate("utilities")}
-                    className="shrink-0 px-3 py-1.5 rounded-lg bg-accent-500 text-text-on-accent text-xs font-semibold hover:bg-accent-600 active:scale-95 transition-all"
+                    aria-label={`Log ${util.name}`}
+                    className="shrink-0 px-4 rounded-full bg-accent-50 text-accent-text text-sm font-semibold active:opacity-60 transition-opacity"
                   >
-                    Log Bill
+                    Log
                   </button>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         )}
 
@@ -261,16 +201,16 @@ export function TodayScreen({
         ) : (
           <section className="pt-2">
             <h2 className="eyebrow px-1 mb-2">
-              Needs attention · {urgent.length}
+              Running low
             </h2>
 
             <div className="space-y-4">
               {grouped.map(({ key, cfg, rows }) => (
                 <div key={key}>
-                  <h3 className={`flex items-center gap-1.5 text-xs font-semibold ${cfg.tone} px-1 mb-1.5`}>
+                  <h2 className={`flex items-center gap-1.5 text-xs font-semibold ${cfg.tone} px-1 mb-1.5`}>
                     <Icon name={cfg.icon} className="w-3.5 h-3.5" strokeWidth={2} />
                     {cfg.label}
-                  </h3>
+                  </h2>
 
                   <ul className="grouped">
                     {rows.map((item) => {
@@ -282,14 +222,14 @@ export function TodayScreen({
                         >
                           {/* The section heading above already says the
                               status, so the row leads with what it is. */}
-                          <ProductIcon name={item.name} />
+                          <ProductIcon name={item.name} color={cat?.color} />
 
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-text truncate">{item.name}</p>
+                            <p className="text-base font-medium text-text truncate">{item.name}</p>
                             <p className="text-xs text-text-tertiary mt-0.5 flex items-center gap-1.5">
                               {cat && (
                                 <>
-                                  <span style={{ color: cat.color }}>{cat.name}</span>
+                                  <span>{cat.name}</span>
                                   <span aria-hidden="true">·</span>
                                 </>
                               )}
@@ -331,5 +271,32 @@ export function TodayScreen({
         )}
       </div>
     </div>
+  );
+}
+
+/** A count with a coloured badge, like the tiles at the top of Reminders. */
+function SummaryTile({
+  icon,
+  tint,
+  count,
+  label,
+  onClick,
+}: {
+  icon: IconName;
+  tint: string;
+  count: number;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button onClick={onClick} className="card p-3.5 text-left active:scale-[0.97] transition-transform">
+      <span className="flex items-start justify-between">
+        <span className={`w-9 h-9 rounded-full ${tint} text-white flex items-center justify-center`}>
+          <Icon name={icon} className="w-5 h-5" strokeWidth={2.2} />
+        </span>
+        <span className="numeral text-[1.75rem] leading-9 font-bold text-text">{count}</span>
+      </span>
+      <span className="block mt-2 text-base font-semibold text-text-secondary">{label}</span>
+    </button>
   );
 }

@@ -6,8 +6,11 @@ import { PriceInput } from "./PriceInput";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 import { formatMoney } from "../lib/money";
+import { parseQty } from "../lib/numbers";
+import { unitFor } from "../lib/units";
 import {
-  dateInputToEpochSeconds,
+  dateTimeInputToEpochSeconds,
+  epochSecondsToDateTimeInput,
   epochSecondsToDateInput,
   findDuplicatePurchases,
 } from "../lib/utilities";
@@ -37,12 +40,18 @@ export function LogSpendSheet({
     [],
   );
 
-  const [date, setDate] = useState(defaultDate ?? today);
+  /** 'YYYY-MM-DDTHH:MM'. Picking a day keeps the time and the other way round. */
+  const at = (day: string) => `${day}T${epochSecondsToDateTimeInput(Date.now() / 1000).slice(11)}`;
+  const [date, setDate] = useState(() => at(defaultDate ?? today));
+  const day = date.slice(0, 10);
+  const setDay = (next: string) => setDate(next + date.slice(10));
   const [query, setQuery] = useState("");
   const [selectedItem, setSelectedItem] = useState<ItemWithStatus | null>(null);
   const [price, setPrice] = useState<number | null>(null);
-  const [qty, setQty] = useState<number>(1);
-  const [unit, setUnit] = useState<string>("pcs");
+  const [qty, setQty] = useState("1");
+  const [unit, setUnit] = useState<string | null>(null);
+  /** Follows the item until typed over. */
+  const unitShown = unit ?? selectedItem?.unit ?? unitFor(query);
   const [note, setNote] = useState("");
   const [showItemSuggestions, setShowItemSuggestions] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,18 +65,18 @@ export function LogSpendSheet({
 
   // Sync date when defaultDate changes
   useEffect(() => {
-    if (defaultDate) setDate(defaultDate);
+    if (defaultDate) setDate(at(defaultDate));
   }, [defaultDate]);
 
   // Reset form when reopened
   useEffect(() => {
     if (open) {
-      setDate(defaultDate ?? today);
+      setDate(at(defaultDate ?? today));
       setQuery("");
       setSelectedItem(null);
       setPrice(null);
-      setQty(1);
-      setUnit("pcs");
+      setQty("1");
+      setUnit(null);
       setNote("");
       setShowItemSuggestions(false);
       setDuplicateWarning(null);
@@ -90,8 +99,8 @@ export function LogSpendSheet({
   const handleSelectItem = useCallback((item: ItemWithStatus) => {
     setSelectedItem(item);
     setQuery(item.name);
-    setUnit(item.unit || "pcs");
-    setQty(item.defaultQty || 1);
+    setUnit(null);
+    setQty(String(item.defaultQty || 1));
     if (item.defaultPrice) {
       setPrice(item.defaultPrice);
     }
@@ -108,7 +117,7 @@ export function LogSpendSheet({
 
       // Duplicate detection: check if there's already an entry on the same date with the same amount
       if (!confirmedDuplicate && existingPurchases.length > 0) {
-        const matches = findDuplicatePurchases(existingPurchases, date, price);
+        const matches = findDuplicatePurchases(existingPurchases, day, price);
         if (matches.length > 0) {
           const itemNames = Array.from(
             new Set(
@@ -130,10 +139,10 @@ export function LogSpendSheet({
         await api.addPurchase({
           itemId: selectedItem?.id,
           itemName: selectedItem ? undefined : (name || undefined),
-          purchasedAt: dateInputToEpochSeconds(date),
+          purchasedAt: dateTimeInputToEpochSeconds(date),
           priceTotal: price,
-          qty: qty > 0 ? qty : 1,
-          unit: unit.trim() || "pcs",
+          qty: parseQty(qty, 1),
+          unit: unitShown.trim() || "pcs",
           note: note.trim() || null,
         });
 
@@ -141,8 +150,11 @@ export function LogSpendSheet({
         toast(displayLabel ? `Logged ${displayLabel}` : `Logged ${formatMoney(price)} spending`);
         onSaved();
         onClose();
-      } catch {
-        toast("Couldn't save spending — check your connection", "error");
+      } catch (err) {
+        toast(
+          err instanceof api.ApiRequestError ? err.body.message : "Couldn't save spending — check your connection",
+          "error",
+        );
       } finally {
         setSaving(false);
       }
@@ -153,7 +165,7 @@ export function LogSpendSheet({
       price,
       date,
       qty,
-      unit,
+      unitShown,
       note,
       existingPurchases,
       items,
@@ -169,13 +181,13 @@ export function LogSpendSheet({
         {/* Date -------------------------------------------------------- */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-medium text-text-secondary">Date</label>
+            <label htmlFor="spend-date" className="text-xs font-medium text-text-secondary">Date and time</label>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setDate(today)}
+                onClick={() => setDay(today)}
                 className={`text-[0.6875rem] px-2 py-0.5 rounded-md font-medium transition-colors ${
-                  date === today
+                  day === today
                     ? "bg-accent-50 text-accent-text"
                     : "text-text-tertiary hover:text-text-secondary"
                 }`}
@@ -184,9 +196,9 @@ export function LogSpendSheet({
               </button>
               <button
                 type="button"
-                onClick={() => setDate(yesterday)}
+                onClick={() => setDay(yesterday)}
                 className={`text-[0.6875rem] px-2 py-0.5 rounded-md font-medium transition-colors ${
-                  date === yesterday
+                  day === yesterday
                     ? "bg-accent-50 text-accent-text"
                     : "text-text-tertiary hover:text-text-secondary"
                 }`}
@@ -196,10 +208,11 @@ export function LogSpendSheet({
             </div>
           </div>
           <input
-            type="date"
+            id="spend-date"
+            type="datetime-local"
             value={date}
-            min={minDate}
-            max={today}
+            min={`${minDate}T00:00`}
+            max={epochSecondsToDateTimeInput(Date.now() / 1000)}
             onChange={(e) => setDate(e.target.value)}
             className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
           />
@@ -207,11 +220,12 @@ export function LogSpendSheet({
 
         {/* Item Name / Picker ----------------------------------------- */}
         <div className="relative">
-          <label className="block text-xs font-medium text-text-secondary mb-1.5">
+          <label htmlFor="spend-item" className="block text-xs font-medium text-text-secondary mb-1.5">
             Item <span className="text-text-tertiary font-normal">(optional)</span>
           </label>
           <div className="relative">
             <input
+              id="spend-item"
               ref={inputRef}
               type="text"
               value={query}
@@ -235,8 +249,8 @@ export function LogSpendSheet({
                     setSelectedItem(null);
                     setQuery("");
                   }}
-                  className="p-1 text-text-tertiary hover:text-text transition-colors rounded"
-                  title="Clear item selection"
+                  className="icon-button -mr-2.5 text-text-tertiary hover:text-text transition-colors rounded"
+                  aria-label="Clear item selection"
                 >
                   <Icon name="close" className="w-3.5 h-3.5" />
                 </button>
@@ -245,8 +259,8 @@ export function LogSpendSheet({
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-text-tertiary hover:text-text transition-colors rounded"
-                title="Clear input"
+                className="icon-button absolute right-0 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text transition-colors rounded"
+                aria-label="Clear item name"
               >
                 <Icon name="close" className="w-3.5 h-3.5" />
               </button>
@@ -286,40 +300,41 @@ export function LogSpendSheet({
 
         {/* Amount ----------------------------------------------------- */}
         <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1.5">
+          <span className="block text-xs font-medium text-text-secondary mb-1.5">
             Amount spent
-          </label>
+          </span>
           <PriceInput
             value={price}
             onChange={setPrice}
             placeholder="Amount (e.g. 250)"
+            label="Amount spent"
           />
         </div>
 
         {/* Quantity & Unit -------------------------------------------- */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="spend-qty" className="block text-xs font-medium text-text-secondary mb-1.5">
               Quantity
             </label>
             <input
-              type="number"
+              id="spend-qty" type="number"
               inputMode="decimal"
               min={0.01}
               step="any"
-              value={qty || ""}
-              onChange={(e) => setQty(Number(e.target.value) || 1)}
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
               className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="spend-unit" className="block text-xs font-medium text-text-secondary mb-1.5">
               Unit
             </label>
             <input
               type="text"
-              value={unit}
+              id="spend-unit" value={unitShown}
               onChange={(e) => setUnit(e.target.value)}
               placeholder="pcs, kg..."
               className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
@@ -329,12 +344,12 @@ export function LogSpendSheet({
 
         {/* Note (optional) -------------------------------------------- */}
         <div>
-          <label className="block text-xs font-medium text-text-secondary mb-1.5">
+          <label htmlFor="spend-note" className="block text-xs font-medium text-text-secondary mb-1.5">
             Note (optional)
           </label>
           <input
             type="text"
-            value={note}
+            id="spend-note" value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. Local shop, bazaar, brand..."
             className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400 placeholder:text-text-tertiary"
@@ -344,7 +359,7 @@ export function LogSpendSheet({
         {/* Submit or Duplicate Prompt ------------------------------- */}
         <div className="pt-2">
           {duplicateWarning ? (
-            <div className="p-4 rounded-xl bg-status-due-bg/90 border border-status-due-border space-y-3 animate-in fade-in duration-200">
+            <div className="p-4 rounded-xl bg-status-due-bg border border-status-due/30 space-y-3 animate-fade-in">
               <div className="flex items-start gap-2.5">
                 <span className="w-8 h-8 rounded-lg bg-status-due/20 text-status-due flex items-center justify-center shrink-0 mt-0.5">
                   <Icon name="alert" className="w-4 h-4" strokeWidth={2.5} />

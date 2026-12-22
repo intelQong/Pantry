@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 
 const json = (path: string, body: unknown, cookie?: string, method = "POST") =>
   SELF.fetch(`https://pantry.test${path}`, {
@@ -27,12 +28,10 @@ let categoryId: string;
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Our Kitchen",
-    passcode: "rice2026",
     memberNames: ["Sam", "Riley"],
   });
 
-  const login = await json("/api/login", { passcode: "rice2026" });
-  sessionOnlyCookie = cookieFrom(login);
+  sessionOnlyCookie = "";
 
   const session = await get("/api/session", sessionOnlyCookie);
   const { members } = await session.json<{ members: Array<{ id: string }> }>();
@@ -47,7 +46,7 @@ beforeAll(async () => {
 
 describe("items", () => {
   it("requires a session to list items", async () => {
-    const res = await get("/api/items");
+    const res = await signedOut("/api/items");
     expect(res.status).toBe(401);
   });
 
@@ -68,7 +67,7 @@ describe("items", () => {
     expect(item).toMatchObject({
       name: "Milk",
       categoryId,
-      unit: "pcs",
+      unit: "litre",
       defaultQty: 1,
       isStaple: true,
       restockIntervalDays: 7,

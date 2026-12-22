@@ -44,6 +44,7 @@ async function recentNames(
       ? `SELECT COALESCE(i.name, le.custom_name) AS name
            FROM list_entry le LEFT JOIN item i ON i.id = le.item_id
           WHERE le.household_id = ? AND le.added_by = ? AND le.added_at >= ?
+            AND le.status = 'pending'
           ORDER BY le.added_at DESC, le.rowid DESC`
       : // Bills are paid, not bought, and are not announced; keep them out of
         // the running summary too.

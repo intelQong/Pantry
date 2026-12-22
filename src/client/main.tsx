@@ -1,13 +1,20 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyTheme, storedTheme } from "./lib/theme";
 import "./index.css";
+
+applyTheme(storedTheme());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+
+// Asks the browser not to evict the saved data and unsent changes when the
+// phone runs low on space.
+navigator.storage?.persist?.().catch(() => {});
 
 // Register at startup, not lazily when the user opts into notifications.
 // `navigator.serviceWorker.ready` never resolves until something registers, so

@@ -6,11 +6,11 @@ import { PriceInput } from "../components/PriceInput";
 import { Icon } from "../components/Icon";
 import { formatMoney } from "../lib/money";
 import { parseQty } from "../lib/numbers";
-import { readSnapshot, writeSnapshot, isOffline } from "../lib/cache";
+import { formatQty, unitFor } from "../lib/units";
+import { isOffline } from "../lib/cache";
 import type { OutboxOp } from "../lib/outbox";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { LoadFailed } from "../components/LoadFailed";
-import { useToast } from "../components/Toast";
 import { useOutbox } from "../components/Outbox";
 
 interface ShopItem extends ListEntry {
@@ -45,6 +45,7 @@ function pendingAddToEntry(op: Extract<OutboxOp, { kind: "add" }>): ListEntry {
     displayName: op.customName ?? "New item",
     categoryId: null,
     qty: op.qty,
+    unit: null,
     note: null,
     addedBy: null,
     addedAt: op.createdAt,
@@ -69,13 +70,11 @@ export function ShopModeScreen({
 }) {
   const [items, setItems] = useState<ShopItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [priceInputId, setPriceInputId] = useState<string | null>(null);
   const [pendingQty, setPendingQty] = useState("");
   const [pendingPrice, setPendingPrice] = useState<number | null>(null);
-  const [tracked, setTracked] = useState<Set<string>>(new Set());
-  const { toast } = useToast();
-  const { online, queue, queueBuy, queueSkip, hasQueuedResolution } = useOutbox();
+  const { queue, queueBuy, queueSkip, hasQueuedResolution } = useOutbox();
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   // Read once when the list loads rather than tracked as a dependency: the
@@ -90,25 +89,12 @@ export function ShopModeScreen({
       (op): op is Extract<OutboxOp, { kind: "add" }> => op.kind === "add",
     );
     const load = async () => {
-      setFailed(false);
+      setFailure(null);
       try {
         const entries = await api.getList();
-        writeSnapshot("list", entries);
         setItems(toShopItems(entries, queuedAdds));
       } catch (err) {
-        // The list is the one thing this screen cannot do without, and this is
-        // the screen most likely to be opened with no signal. Fall back to
-        // whatever the last successful fetch saw rather than showing 0/0.
-        // A failure that is not the network is the server erroring. Falling back
-        // to the cache there would show a stale list as though it were live, and
-        // rethrowing (as this used to) escapes the effect as an unhandled
-        // rejection and leaves the screen claiming the pantry is empty.
-        if (!isOffline(err)) {
-          setFailed(true);
-          return;
-        }
-        const cached = readSnapshot<ListEntry[]>("list");
-        setItems(toShopItems(cached?.value ?? [], queuedAdds));
+        setFailure(isOffline(err) ? "offline" : "error");
       } finally {
         setLoading(false);
       }
@@ -131,43 +117,6 @@ export function ShopModeScreen({
       wakeLockRef.current?.release().catch(() => {});
     };
   }, []);
-
-  /**
-   * Turns a free-text entry into a tracked pantry item.
-   *
-   * A custom entry has no item_id, so buying it resolves the row and records
-   * nothing -- correct, but it means anything added as free text never feeds
-   * the restock engine or the spend history. This closes that gap at the one
-   * moment the intent is obvious: just after buying it.
-   *
-   * This one still needs the network. It creates a pantry item and backfills a
-   * purchase against it, which is two dependent writes rather than a single
-   * replayable operation, so it is offered only when there is a connection to
-   * do it over -- the buy itself is already safely queued either way.
-   */
-  const handleTrack = useCallback(
-    async (item: ShopItem) => {
-      const name = item.displayName;
-      try {
-        const created = await api.createItem({ name, isStaple: true });
-        await api.addPurchase({
-          itemId: created.id,
-          qty: item.qty ?? 1,
-          priceTotal: item.priceTotal,
-        });
-        setTracked((prev) => new Set(prev).add(item.id));
-        toast(`Now tracking ${name}`);
-      } catch (err) {
-        // The commonest failure is a name that already exists in the pantry,
-        // which the API rejects on its unique index. Say so rather than "failed".
-        toast(
-          err instanceof api.ApiRequestError ? err.body.message : `Couldn't track ${name}`,
-          "error",
-        );
-      }
-    },
-    [toast],
-  );
 
   const resolvedCount = items.filter(isResolved).length;
   const totalItems = items.length;
@@ -237,11 +186,11 @@ export function ShopModeScreen({
     );
   }
 
-  if (failed) {
+  if (failure) {
     // Shop Mode is full-screen with no bottom nav, so it needs its own way out.
     return (
       <div className="min-h-dvh bg-surface-sunken flex flex-col items-center justify-center">
-        <LoadFailed offline={false} onRetry={() => window.location.reload()} />
+        <LoadFailed offline={failure === "offline"} onRetry={() => window.location.reload()} />
         <button
           onClick={() => navigate("list")}
           className="text-sm font-medium text-text-secondary underline underline-offset-2"
@@ -270,7 +219,7 @@ export function ShopModeScreen({
   return (
     <div className="min-h-dvh bg-surface-sunken flex flex-col safe-top">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 glass border-b border-border px-4 pt-3 pb-3">
+      <header className="sticky below-banner z-20 glass border-b border-border px-4 pt-3 pb-3">
         <div className="flex items-center justify-between mb-2">
           <button
             onClick={handleExit}
@@ -305,12 +254,12 @@ export function ShopModeScreen({
       <div className="flex-1 px-4 py-3 space-y-4 pb-24">
         {grouped.map(({ cat, items: groupItems }) => (
           <section key={cat?.id ?? "none"}>
-            <h3 className="flex items-center gap-2 text-xs font-semibold text-text-secondary uppercase tracking-wide px-1 mb-2">
+            <h2 className="flex items-center gap-2 eyebrow px-1 mb-2">
               {cat && (
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
               )}
               {cat?.name ?? "Other"}
-            </h3>
+            </h2>
             <div className="space-y-2">
               {groupItems.map((item) => (
                 <div key={item.id}>
@@ -340,7 +289,7 @@ export function ShopModeScreen({
                       <div
                         className={`w-9 h-9 rounded-full border-[2.5px] flex items-center justify-center shrink-0 transition-all ${
                           item.bought
-                            ? "bg-status-ok border-status-ok text-white animate-check"
+                            ? "bg-status-ok border-status-ok text-surface-raised animate-check"
                             : item.skipped
                               ? "border-border text-text-tertiary"
                               : "border-border"
@@ -354,7 +303,7 @@ export function ShopModeScreen({
                         )}
                       </div>
 
-                      <ProductIcon name={item.displayName} size="lg" />
+                      <ProductIcon name={item.displayName} color={cat?.color} size="lg" />
 
                       <div className="flex-1 min-w-0">
                         <span
@@ -365,13 +314,9 @@ export function ShopModeScreen({
                           {item.displayName}
                         </span>
                         {item.qty && (
-                          <span className="numeral text-base text-text-secondary ml-2">×{item.qty}</span>
+                          <span className="numeral text-base text-text-secondary ml-2">{formatQty(item.qty, item.unit ?? unitFor(item.displayName))}</span>
                         )}
                       </div>
-
-                      {tracked.has(item.id) && (
-                        <span className="shrink-0 text-xs text-status-ok font-medium">Tracked</span>
-                      )}
 
                       {item.skipped && (
                         <span className="shrink-0 text-xs font-semibold text-text-tertiary">
@@ -397,22 +342,6 @@ export function ShopModeScreen({
                     </div>
                   </button>
 
-                  {/* Outside the card button, not inside it. The card is
-                      disabled once the item is resolved -- which is exactly
-                      when this appears -- and a browser sends no clicks to the
-                      descendants of a disabled button, so nested here it could
-                      never be tapped at all. */}
-                  {online && item.bought && item.itemId === null && !tracked.has(item.id) && (
-                    <div className="flex justify-end mt-1.5">
-                      <button
-                        onClick={() => handleTrack(item)}
-                        className="px-2.5 py-1 rounded-full bg-accent-50 text-accent-text text-xs font-medium hover:bg-accent-100 transition-colors"
-                      >
-                        Track it
-                      </button>
-                    </div>
-                  )}
-
                   {/* Price input (shown when tapped) */}
                   {priceInputId === item.id && !isResolved(item) && (
                     <div className="mt-1.5 space-y-2 animate-fade-in">
@@ -423,16 +352,18 @@ export function ShopModeScreen({
                         <div className="flex-1 min-w-0">
                           <PriceInput value={pendingPrice} onChange={setPendingPrice} />
                         </div>
-                        <div className="flex items-center gap-1.5 bg-surface-sunken rounded-lg px-3 py-2 shrink-0">
-                          <span className="text-text-tertiary text-sm">×</span>
-                          <input
+                        <div className="flex items-center gap-1.5 field-group bg-surface-raised border border-border rounded-lg px-3 shrink-0">
+                                                    <input
                             value={pendingQty}
                             onChange={(e) => setPendingQty(e.target.value)}
                             inputMode="decimal"
                             placeholder={String(item.qty ?? 1)}
                             aria-label="Quantity bought"
-                            className="w-10 bg-transparent text-sm text-text outline-none placeholder:text-text-tertiary"
+                            className="w-10 bg-transparent text-base text-text outline-none placeholder:text-text-tertiary"
                           />
+                          <span className="text-sm text-text-secondary">
+                            {item.unit ?? unitFor(item.displayName)}
+                          </span>
                         </div>
                       </div>
 
@@ -468,7 +399,7 @@ export function ShopModeScreen({
         >
           <button
             onClick={handleExit}
-            className="w-full py-4 rounded-2xl bg-status-ok text-white font-bold text-base shadow-xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+            className="w-full py-4 rounded-2xl bg-status-ok text-surface-raised font-bold text-base shadow-xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
           >
             <Icon name="check" className="w-5 h-5" strokeWidth={2.5} />
             All Done!

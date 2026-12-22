@@ -67,7 +67,7 @@ export function PurchaseDaySheet({
     setDuplicateWarning(null);
   }, [total, prices]);
 
-  const ids = purchases.map((p) => p.id);
+  const ids = useMemo(() => purchases.map((p) => p.id), [purchases]);
 
   const pinned = useMemo(() => {
     const out: Record<string, number> = {};
@@ -78,7 +78,7 @@ export function PurchaseDaySheet({
       if (parsed !== null) out[id] = parsed;
     }
     return out;
-  }, [prices, purchases]);
+  }, [prices, ids]);
 
   const billTotal = parseMoney(total);
   const pinnedSum = Object.values(pinned).reduce((n, v) => n + v, 0);
@@ -87,7 +87,7 @@ export function PurchaseDaySheet({
   /** What each row will be saved as: the price you typed, or its share. */
   const allocated = useMemo(
     () => (billTotal === null ? pinned : allocateTotal(billTotal, ids, pinned)),
-    [billTotal, pinned, purchases],
+    [billTotal, pinned, ids],
   );
 
   const unpinnedCount = ids.filter((id) => pinned[id] === undefined).length;
@@ -217,7 +217,7 @@ export function PurchaseDaySheet({
 
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <h4 className="eyebrow">This shop</h4>
+            <h3 className="eyebrow">This shop</h3>
             <span className="text-xs text-text-tertiary">qty · price</span>
           </div>
 
@@ -230,8 +230,8 @@ export function PurchaseDaySheet({
                   <button
                     type="button"
                     onClick={() => handleDeleteRow(p)}
-                    title={`Delete ${p.itemName}`}
-                    className="p-1 -ml-1 text-text-tertiary hover:text-status-due transition-colors rounded shrink-0"
+                    aria-label={`Remove ${p.itemName}`}
+                    className="icon-button -ml-3 -mr-2 text-text-tertiary hover:text-danger transition-colors rounded"
                   >
                     <Icon name="close" className="w-3.5 h-3.5" />
                   </button>
@@ -251,7 +251,7 @@ export function PurchaseDaySheet({
                     onChange={(e) => setQtys((q) => ({ ...q, [p.id]: e.target.value }))}
                     inputMode="decimal"
                     aria-label={`Quantity of ${p.itemName}`}
-                    className="w-12 shrink-0 px-2 py-1.5 rounded-lg bg-surface-sunken border border-border text-sm text-text text-center outline-none focus:border-accent-400"
+                    className="field w-14 shrink-0 px-2 text-center"
                   />
                   <span className="text-xs text-text-tertiary shrink-0 w-8 truncate">{p.unit}</span>
 
@@ -261,10 +261,8 @@ export function PurchaseDaySheet({
                     inputMode="decimal"
                     placeholder="—"
                     aria-label={`Price of ${p.itemName}`}
-                    className={`w-20 shrink-0 px-2 py-1.5 rounded-lg border text-sm text-right outline-none focus:border-accent-400 ${
-                      isPinned
-                        ? "bg-surface-sunken border-border text-text font-medium"
-                        : "bg-transparent border-border-subtle text-text-secondary"
+                    className={`field w-20 shrink-0 px-2 text-right ${
+                      isPinned ? "font-medium" : "bg-transparent text-text-secondary"
                     }`}
                   />
                 </li>
@@ -275,7 +273,7 @@ export function PurchaseDaySheet({
 
         {/* Submit or Duplicate Warning Prompt ---------------------- */}
         {duplicateWarning ? (
-          <div className="p-4 rounded-xl bg-status-due-bg/90 border border-status-due-border space-y-3 animate-in fade-in duration-200">
+          <div className="p-4 rounded-xl bg-status-due-bg border border-status-due/30 space-y-3 animate-fade-in">
             <div className="flex items-start gap-2.5">
               <span className="w-8 h-8 rounded-lg bg-status-due/20 text-status-due flex items-center justify-center shrink-0 mt-0.5">
                 <Icon name="alert" className="w-4 h-4" strokeWidth={2.5} />

@@ -1,6 +1,6 @@
 # Progress
 
-**Status: backend complete and tested. Frontend built. Nothing is deployed.**
+**Status: backend complete and tested. Frontend built and deployed. Later work is in the git log; this file is a history.**
 
 94 tests passing, typecheck clean, Vite production build clean.
 
@@ -15,11 +15,11 @@ npm test && npm run typecheck
 
 ### Phase 1 — foundation (`d9ab8dd`)
 Vite/React/Tailwind scaffold, Hono Worker, full D1 schema, passcode auth (PBKDF2
-210k iterations, HMAC-signed session cookie, 1-year expiry), profile pick, default
+100k iterations, HMAC-signed session cookie, 1-year expiry), profile pick, default
 category seeding. All seven schema constraints verified by hand against a real D1.
 
 ### Phase 2 — items, list, purchases (`23deb49`)
-Item CRUD (soft delete), shared shop list, purchase recording with optional price.
+Item CRUD (outright delete), shared shop list, purchase recording with optional price.
 
 Found and fixed a real bug in the delegated work: buying a list entry had no status
 guard, so buying twice wrote **two purchase rows, both HTTP 200**. Now every write is
@@ -64,7 +64,7 @@ All routes are under `/api`. `requireSession` = logged-in device;
 | GET | `/items` | session |
 | POST | `/items` | member |
 | PATCH | `/items/:id` | session |
-| DELETE | `/items/:id` | session (soft delete) |
+| DELETE | `/items/:id` | member |
 | GET | `/categories` | session |
 | GET | `/today` | member |
 | GET | `/list` | session |

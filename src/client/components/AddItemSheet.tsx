@@ -3,6 +3,7 @@ import type { Category } from "@shared/types";
 import * as api from "../api";
 import { parseQty, parseIntervalDays } from "../lib/numbers";
 import { parseMoney, CURRENCY_SYMBOL } from "../lib/money";
+import { unitFor, UNITS } from "../lib/units";
 import { suggest, matchCategory } from "../lib/catalog";
 import { BottomSheet } from "../components/BottomSheet";
 import { useToast } from "../components/Toast";
@@ -23,7 +24,9 @@ export function AddItemSheet({
 }) {
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [unit, setUnit] = useState("pcs");
+  /** null until typed over, so it follows the name: milk is litres, eggs a dozen. */
+  const [typedUnit, setUnit] = useState<string | null>(null);
+  const unit = typedUnit ?? unitFor(name);
   const [defaultQty, setDefaultQty] = useState("1");
   const [brand, setBrand] = useState("");
   const [notes, setNotes] = useState("");
@@ -41,7 +44,7 @@ export function AddItemSheet({
     [existing],
   );
   const suggestions = useMemo(
-    () => (showSuggestions ? suggest(name, existingNames) : []),
+    () => (showSuggestions ? suggest(name, existingNames).filter((s) => s.name !== name.trim()) : []),
     [name, existingNames, showSuggestions],
   );
   const { toast } = useToast();
@@ -49,13 +52,14 @@ export function AddItemSheet({
   const reset = () => {
     setName("");
     setCategoryId(null);
-    setUnit("pcs");
+    setUnit(null);
     setDefaultQty("1");
     setBrand("");
     setNotes("");
     setInterval("7");
     setLocked(false);
     setIsStaple(true);
+    setPrice("");
   };
 
   const handleSave = useCallback(async () => {
@@ -89,8 +93,10 @@ export function AddItemSheet({
     <BottomSheet open={open} onClose={onClose} title="Add Item">
       <div className="space-y-3">
         <div className="block">
-          <span className="text-xs font-medium text-text-secondary">Name *</span>
+          <label htmlFor="add-item-name" className="text-xs font-medium text-text-secondary">Name *</label>
           <input
+            id="add-item-name"
+            required
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -168,9 +174,15 @@ export function AddItemSheet({
             <input
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
+              list="units"
               className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
               placeholder="pcs, kg, L…"
             />
+              <datalist id="units">
+                {UNITS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
           </label>
           <label className="block">
             <span className="text-xs font-medium text-text-secondary">Default Qty</span>
@@ -184,6 +196,25 @@ export function AddItemSheet({
           </label>
         </div>
 
+        <div>
+          <label className="block">
+            <span className="text-xs font-medium text-text-secondary">Restock every (days)</span>
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={interval}
+              onChange={(e) => setInterval(e.target.value)}
+              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+            />
+          </label>
+        </div>
+
+        <details>
+          <summary className="min-h-11 flex items-center text-sm font-medium text-accent-text cursor-pointer">
+            More options
+          </summary>
+          <div className="space-y-3">
         <label className="block">
           <span className="text-xs font-medium text-text-secondary">Brand</span>
           <input
@@ -205,18 +236,6 @@ export function AddItemSheet({
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="text-xs font-medium text-text-secondary">Restock every (days)</span>
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={interval}
-              onChange={(e) => setInterval(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
-            />
-          </label>
           <div className="flex flex-col justify-end">
             <label className="flex items-center gap-2 py-2 cursor-pointer">
               <input
@@ -228,8 +247,6 @@ export function AddItemSheet({
               <span className="text-xs text-text-secondary">Lock interval</span>
             </label>
           </div>
-        </div>
-
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -239,6 +256,8 @@ export function AddItemSheet({
           />
           <span className="text-sm text-text">Track as staple</span>
         </label>
+          </div>
+        </details>
 
         <button
           onClick={handleSave}

@@ -20,6 +20,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           TEST_MIGRATIONS: migrations,
+          ACCESS_OFF: "true",
           SESSION_SECRET: "test-secret-not-used-in-production",
           VAPID_PUBLIC_KEY: vapidKeys.publicKey,
           VAPID_PRIVATE_KEY: vapidKeys.privateKey,

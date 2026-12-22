@@ -31,7 +31,7 @@ can ride on this existing loop before adding a new input.
 | Runtime | Cloudflare Workers |
 | Routing | Hono (`src/worker/index.ts`) |
 | Database | Cloudflare D1 (SQLite) |
-| Client | Vite + React 19 + TypeScript + Tailwind 4 — **not built yet** |
+| Client | Vite + React 19 + TypeScript + Tailwind 4 — installable PWA, works fully offline |
 | Push | `web-push-neo` (see the hard-won note below) |
 | Tests | Vitest 4 + `@cloudflare/vitest-pool-workers` (real Worker, real D1) |
 
@@ -43,7 +43,7 @@ export PATH="$HOME/.nvm/versions/node/v22.23.0/bin:$PATH"
 ```
 
 ```bash
-npm test          # full suite (94 tests)
+npm test          # full suite
 npm run typecheck # tsc --noEmit
 npm run dev       # Vite client, proxies /api to wrangler dev on :8787
 npm run dev:worker
@@ -57,12 +57,13 @@ npx wrangler types  # regenerate worker-configuration.d.ts after editing wrangle
 ## Layout
 
 ```
-migrations/0001_init.sql   Schema. Authoritative — read it before touching data code.
+migrations/                Schema, in order. Read all of it before touching data code.
 src/shared/types.ts        Types shared by Worker and client. No runtime imports.
 src/worker/
   index.ts                 Hono app assembly + fetch/scheduled handlers
   env.ts                   Env bindings, nowSeconds(), isSecureRequest()
-  auth.ts                  PBKDF2 passcode hashing, HMAC session tokens
+  access.ts                Checks the Cloudflare Access token on every API request
+  auth.ts                  HMAC cookie remembering the picked profile
   middleware.ts            loadSession / requireSession / requireMember
   restock.ts               The engine: status, median learning, timezone helpers
   push.ts                  Web Push delivery + dead-subscription pruning
@@ -163,7 +164,7 @@ stub `globalThis.fetch`.
 - **PBKDF2 is capped at 100,000 iterations on Workers.** Exceeding it throws
   `NotSupportedError` at runtime — but the local workerd used by vitest does *not*
   enforce the cap. Setting 210k passed all 103 tests and then 500'd on every signup and
-  login in production. Asserted now by a test in `test/auth.test.ts`. Treat any Web
+  login in production. (Passcodes are gone since; the lesson is not.) Treat any Web
   Crypto limit as untested-by-default and verify against a real deploy.
 - **`worker-configuration.d.ts` is gitignored and generated.** Run `npx wrangler types`
   after changing bindings, or typecheck fails on missing `D1Database`/`ExecutionContext`.
@@ -179,3 +180,15 @@ stub `globalThis.fetch`.
 - Do not claim something passes without pasting the actual command output.
 - Comment the *why* for non-obvious decisions, not the *what*. Match surrounding density.
 - Scope changes to what was asked; flag adjacent problems rather than silently fixing them.
+
+## Offline
+
+- Reads: every GET in `src/client/api.ts` saves its answer and falls back to it with no network.
+  `lib/overlay.ts` replays the outbox over the copy, so unsent changes stay visible.
+- Writes: go through the outbox (`lib/outbox.ts`). Only a 4xx that can never succeed drops one;
+  401/403/429/5xx and no-network all keep it. Never overwrite the queue with a drain's result —
+  use `reconcile`.
+- A new create endpoint must accept a client `id` and return the existing row on a repeat
+  (`isClientId` in `routes/purchases.ts`). Without that, a lost reply logs the thing twice.
+- `public/sw.js` precaches the files named in `index.html`. Lazy-loaded chunks are not named
+  there, so they would not open offline.

@@ -34,7 +34,7 @@ function getActionBadge(action: string) {
     case "delete_item":
       return {
         label: "Deleted Item",
-        classes: "bg-amber-500/10 text-amber-500 border-amber-500/20",
+        classes: "bg-status-due-bg text-status-due border-status-due/20",
       };
     case "delete_list_entry":
       return {
@@ -86,14 +86,14 @@ export function AuditLogSheet({
     <BottomSheet open={open} onClose={onClose} title="Activity & System Log">
       <div className="space-y-4">
         {/* Banner about undeletable audit trail */}
-        <div className="rounded-xl border border-accent-400/30 bg-accent-400/10 p-3.5 flex items-start gap-3">
-          <div className="p-1 rounded-lg bg-accent-400/20 text-accent-text shrink-0 mt-0.5">
+        <div className="rounded-xl bg-accent-50 p-3.5 flex items-start gap-3">
+          <div className="p-1 rounded-lg text-accent-text shrink-0 mt-0.5">
             <Icon name="shield" className="w-4 h-4" />
           </div>
           <div className="text-xs space-y-1">
             <p className="font-semibold text-text flex items-center gap-1.5">
               <span>Immutable Audit Trail</span>
-              <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-bold bg-accent-500 text-white tracking-wide uppercase">
+              <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-bold bg-accent-500 text-text-on-accent">
                 Undeletable
               </span>
             </p>
@@ -125,7 +125,7 @@ export function AuditLogSheet({
             Loading activity log…
           </div>
         ) : error ? (
-          <div className="py-8 text-center text-danger text-sm">
+          <div className="py-8 text-center text-danger text-sm" role="alert">
             {error}
           </div>
         ) : logs.length === 0 ? (
@@ -139,7 +139,7 @@ export function AuditLogSheet({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-border-subtle/60 border border-border rounded-2xl overflow-hidden bg-surface">
+          <div className="divide-y divide-border-subtle rounded-xl overflow-hidden bg-surface">
             {logs.map((entry) => {
               const badge = getActionBadge(entry.action);
               const member = members.find((m) => m.id === entry.memberId);
@@ -152,7 +152,7 @@ export function AuditLogSheet({
                       {member ? (
                         <Avatar seed={member.id} color={member.accentColor} className="w-7 h-7" />
                       ) : (
-                        <Avatar seed={entry.memberName} color="#6366f1" className="w-7 h-7" />
+                        <Avatar seed={entry.memberName} color="var(--color-text-tertiary)" className="w-7 h-7" />
                       )}
                       <div>
                         <span className="text-xs font-semibold text-text block leading-tight">

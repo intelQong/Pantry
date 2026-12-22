@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import type { ItemWithStatus, Category, PurchaseWithItem } from "@shared/types";
 import * as api from "../api";
+import { formatQty } from "../lib/units";
+import { parseQty } from "../lib/numbers";
 import { Icon } from "../components/Icon";
 import { StatusBadge } from "../components/StatusBadge";
 import { LoadingSpinner } from "../components/LoadingSpinner";
@@ -10,9 +12,12 @@ import { BottomSheet } from "../components/BottomSheet";
 import { PriceInput } from "../components/PriceInput";
 import { useToast } from "../components/Toast";
 import { formatMoney } from "../lib/money";
+import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
 import {
-  dateInputToEpochSeconds,
+  dateTimeInputToEpochSeconds,
+  epochSecondsToDateTimeInput,
+  formatWhen,
   epochSecondsToDateInput,
   getMonthName,
   groupMonthlyBills,
@@ -50,15 +55,12 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
     try {
       const [allItems, rawPurchases] = await Promise.all([
         api.getItems(),
-        api.getPurchases({ all: true }).catch(() => []),
+        api.getPurchases({ all: true }),
       ]);
       const utilities = allItems.filter((i) => i.isUtility);
       setItems(utilities);
       setAllPurchases(rawPurchases);
     } catch (err) {
-      // Every figure here -- status, last-paid, the log -- is a live server
-      // computation or a full history list, so there is nothing honest to show
-      // from a cache the way Pantry does for its read-only browse.
       setFailure(isOffline(err) ? "offline" : "error");
     } finally {
       setLoading(false);
@@ -68,6 +70,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
   useEffect(() => {
     fetchAll();
   }, [fetchAll]);
+  useReloadOnSync(fetchAll);
 
   const utilityIdSet = useMemo(() => new Set(items.map((i) => i.id)), [items]);
   const currentMonthKey = useMemo(() => epochSecondsToDateInput(Date.now() / 1000).slice(0, 7), []);
@@ -92,6 +95,15 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
     () => monthlyBills.find((b) => b.key === currentMonthKey) ?? monthlyBills[0] ?? null,
     [monthlyBills, currentMonthKey],
   );
+
+  // Last month's shopping is what is owed this month. This month's card is only
+  // a running total, so without this the bill actually due sat in the history.
+  const dueBill = useMemo(() => {
+    const i = monthlyBills.findIndex((b) => b.key === currentMonthKey);
+    const previous = new Date(Number(currentMonthKey.slice(0, 4)), Number(currentMonthKey.slice(5)) - 2, 1);
+    const key = epochSecondsToDateInput(previous.getTime() / 1000).slice(0, 7);
+    return monthlyBills.slice(i + 1).find((b) => b.key === key && b.groceryPurchases.length > 0) ?? null;
+  }, [monthlyBills, currentMonthKey]);
 
   const unpricedCount = useMemo(
     () => (currentMonthBill ? currentMonthBill.groceryPurchases.filter((p) => p.priceTotal === null).length : 0),
@@ -132,20 +144,40 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
         <h1 className="screen-title">Bills</h1>
       </header>
 
+      {dueBill && (
+        <div className="px-4 pb-3">
+          <section className="card p-5" aria-labelledby="due-bill">
+            <h2 id="due-bill" className="text-sm font-semibold text-text">
+              To pay in {getMonthName(currentMonthKey)}
+            </h2>
+            <span className="numeral block text-[2.25rem] leading-none font-bold text-text mt-3">
+              {formatMoney(dueBill.groceryTotal)}
+            </span>
+            <p className="text-xs text-text-secondary mt-2">
+              Groceries bought in {getMonthName(dueBill.key)} · {dueBill.groceryPurchases.length}{" "}
+              {dueBill.groceryPurchases.length === 1 ? "item" : "items"}
+            </p>
+            {dueBill.groceryPurchases.some((p) => p.priceTotal === null) && (
+              <p className="text-xs text-text-tertiary mt-1.5">
+                {dueBill.groceryPurchases.filter((p) => p.priceTotal === null).length} with no price, so
+                the real bill is higher.
+              </p>
+            )}
+          </section>
+        </div>
+      )}
+
       {/* This month's shop bill -- groceries bought on account this month and
           settled the next. Worded as what it is, so it doesn't read as one of
           the utility bills listed below it. */}
       <div className="px-4 pb-3">
-        <section className="card p-5 border border-accent-400/40 bg-gradient-to-br from-surface-raised to-surface shadow-xs">
+        <section className="card p-5 ">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-accent-50 text-accent-text flex items-center justify-center">
-                <Icon name="basket" className="w-4 h-4" strokeWidth={2} />
-              </span>
-              <h2 className="eyebrow text-accent-text font-semibold">Grocery bill</h2>
+              <h2 className="text-sm font-semibold text-text">{getMonthName(currentMonthKey)} so far</h2>
             </div>
             <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-accent-50 text-accent-text whitespace-nowrap">
-              Pay in {currentMonthBill?.nextMonthLabel ?? "next month"}
+              Pay in {currentMonthBill?.nextMonthLabel.split(" ")[0] ?? "next month"}
             </span>
           </div>
 
@@ -178,6 +210,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
             <div className="mt-4 pt-3 border-t border-border-subtle">
               <button
                 onClick={() => setShowCurrentItems((v) => !v)}
+                aria-expanded={showCurrentItems}
                 className="w-full flex items-center justify-between text-xs font-medium text-text-secondary hover:text-text transition-colors py-1"
               >
                 <span>
@@ -201,7 +234,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                       <div className="min-w-0 flex-1 pr-2 truncate">
                         <span className="font-medium text-text">{p.itemName}</span>
                         <span className="text-text-tertiary text-[0.6875rem] ml-1.5">
-                          {p.qty} {p.unit} · {epochSecondsToDateInput(p.purchasedAt)}
+                          {formatQty(p.qty, p.unit)} · {formatWhen(p.purchasedAt)}
                         </span>
                       </div>
                       <span className="numeral font-medium text-text shrink-0">
@@ -218,7 +251,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
 
       <div className="px-4 space-y-3 pb-4">
         <div className="flex items-center justify-between px-1">
-          <h3 className="eyebrow">Utilities & Subscriptions</h3>
+          <h2 className="eyebrow">Utilities & Subscriptions</h2>
           <span className="text-xs text-text-tertiary">{items.length} tracked</span>
         </div>
 
@@ -273,7 +306,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
       {monthlyBills.length > 0 && (
         <div className="px-4 space-y-3 pb-24">
           <div className="flex items-center justify-between px-1">
-            <h3 className="eyebrow">Monthly History</h3>
+            <h2 className="eyebrow">Monthly History</h2>
             <span className="text-xs text-text-tertiary">Grocery bills & utilities</span>
           </div>
 
@@ -319,9 +352,9 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                   <div className="px-4 pb-4 pt-1 border-t border-border-subtle bg-surface-sunken/30 space-y-3">
                     {/* Grocery items summary */}
                     <div>
-                      <h4 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-text-tertiary mb-1.5">
+                      <h3 className="text-xs font-semibold text-text-secondary mb-1.5">
                         Grocery Items ({m.groceryPurchases.length}) · Paid in {m.nextMonthLabel}
-                      </h4>
+                      </h3>
                       {m.groceryPurchases.length === 0 ? (
                         <p className="text-xs text-text-tertiary">No groceries bought in this month.</p>
                       ) : (
@@ -331,7 +364,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                               <div className="min-w-0 flex-1 pr-2 truncate">
                                 <span className="font-medium text-text">{p.itemName}</span>
                                 <span className="text-text-tertiary text-[0.6875rem] ml-1.5">
-                                  {p.qty} {p.unit} · {epochSecondsToDateInput(p.purchasedAt)}
+                                  {formatQty(p.qty, p.unit)} · {formatWhen(p.purchasedAt)}
                                 </span>
                               </div>
                               <span className="numeral text-text shrink-0">
@@ -345,9 +378,9 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
 
                     {/* Utility payments summary */}
                     <div className="pt-2 border-t border-border-subtle">
-                      <h4 className="text-[0.6875rem] font-semibold uppercase tracking-wider text-text-tertiary mb-1.5">
+                      <h3 className="text-xs font-semibold text-text-secondary mb-1.5">
                         Utility Payments ({m.utilityPurchases.length})
-                      </h4>
+                      </h3>
                       {m.utilityPurchases.length === 0 ? (
                         <p className="text-xs text-text-tertiary">No utility payments in this month.</p>
                       ) : (
@@ -402,10 +435,9 @@ export function LogPaymentSheet({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const today = epochSecondsToDateInput(Date.now() / 1000);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => epochSecondsToDateTimeInput(Date.now() / 1000));
   const [price, setPrice] = useState<number | null>(null);
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState("1");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
@@ -415,17 +447,19 @@ export function LogPaymentSheet({
     try {
       await api.addPurchase({
         itemId: item.id,
-        purchasedAt: dateInputToEpochSeconds(date),
-        qty,
+        purchasedAt: dateTimeInputToEpochSeconds(date),
+        qty: parseQty(qty, 1),
         unit: item.unit,
         priceTotal: price,
         note: note.trim() || null,
       });
       onSaved();
-    } catch {
-      // Sheet stays open with everything the user typed intact -- there is no
-      // outbox for this write, so the only recourse is to retry from here.
-      toast("Couldn't save -- check your connection", "error");
+    } catch (err) {
+      // Rejected by the server: the sheet stays open with everything intact.
+      toast(
+        err instanceof api.ApiRequestError ? err.body.message : "Couldn't save — check your connection",
+        "error",
+      );
     } finally {
       setSaving(false);
     }
@@ -435,11 +469,13 @@ export function LogPaymentSheet({
     <BottomSheet open onClose={onClose} title={LOG_LABEL[item.unit] ?? "Log purchase"}>
       <div className="space-y-4">
         <label className="block">
-          <span className="text-xs text-text-tertiary">Date</span>
+          <span className="text-xs text-text-tertiary">Date and time</span>
           <input
-            type="date"
+            type="datetime-local"
             value={date}
-            max={today}
+            // The server clamps anything older, which would silently move the date.
+            min={epochSecondsToDateTimeInput(Date.now() / 1000 - 30 * 86400)}
+            max={epochSecondsToDateTimeInput(Date.now() / 1000)}
             onChange={(e) => setDate(e.target.value)}
             className="mt-1 w-full min-h-11 bg-surface-sunken rounded-lg px-3 py-2 text-sm text-text outline-none"
           />
@@ -448,7 +484,7 @@ export function LogPaymentSheet({
         <label className="block">
           <span className="text-xs text-text-tertiary">Amount</span>
           <div className="mt-1">
-            <PriceInput value={price} onChange={setPrice} />
+            <PriceInput value={price} onChange={setPrice} label="Amount" />
           </div>
         </label>
 
@@ -459,7 +495,7 @@ export function LogPaymentSheet({
             inputMode="decimal"
             min={0}
             value={qty}
-            onChange={(e) => setQty(Number(e.target.value) || 0)}
+            onChange={(e) => setQty(e.target.value)}
             className="mt-1 w-full min-h-11 bg-surface-sunken rounded-lg px-3 py-2 text-sm text-text outline-none"
           />
         </label>

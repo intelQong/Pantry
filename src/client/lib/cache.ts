@@ -1,10 +1,9 @@
 /**
  * Last-known-good copies of what the API returned.
  *
- * Purely so the app has something to show when the network is gone. Nothing
- * here is authoritative: every screen refetches on mount and overwrites its
- * snapshot on success, and a snapshot is only ever read after a fetch has
- * actually failed.
+ * So the whole app opens and reads with no network. Written by every GET in
+ * src/client/api.ts, keyed by path, and read there only once a fetch has
+ * actually failed; App also opens from the "session" one straight away.
  *
  * localStorage rather than IndexedDB because the whole payload is a two-person
  * grocery list — kilobytes, read once per screen, and never touched from the
@@ -13,7 +12,8 @@
 
 const PREFIX = "pantry-cache-v1:";
 
-export type SnapshotName = "list" | "items" | "today" | "categories" | "session";
+/** An API path, or "session" for what App needs to open without the server. */
+export type SnapshotName = string;
 
 interface Snapshot<T> {
   /** Epoch seconds, so the UI can say how stale the data is. */
@@ -42,11 +42,14 @@ export function readSnapshot<T>(name: SnapshotName): Snapshot<T> | null {
   }
 }
 
-/** Drops every snapshot. Used on logout, so the next household starts clean. */
+/**
+ * Drops every snapshot. Used on logout, so the next household starts clean.
+ * The outbox is deliberately left alone: unsent work waits for the next login.
+ */
 export function clearSnapshots(): void {
   try {
-    for (const name of ["list", "items", "today", "categories", "session"] as SnapshotName[]) {
-      localStorage.removeItem(PREFIX + name);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(PREFIX)) localStorage.removeItem(key);
     }
   } catch {
     // Nothing to do — see writeSnapshot.

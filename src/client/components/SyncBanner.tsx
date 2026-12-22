@@ -16,8 +16,8 @@ export function SyncBanner() {
 
   const label = !online
     ? pending > 0
-      ? `Offline · ${pending} waiting`
-      : "Offline · your list is saved"
+      ? `Offline · ${pending} saved, will sync`
+      : "Offline · showing what was last saved"
     : syncing
       ? "Syncing…"
       : `${pending} waiting to sync`;
@@ -25,7 +25,7 @@ export function SyncBanner() {
   return (
     <div className="sync-banner sticky top-0 z-40 safe-top">
       <div
-        className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold tracking-wide ${
+        className={`flex items-center gap-2 px-4 h-9 text-xs font-semibold ${
           online ? "bg-accent-500 text-text-on-accent" : "bg-text text-surface"
         }`}
       >
@@ -39,7 +39,7 @@ export function SyncBanner() {
         {online && pending > 0 && !syncing && (
           <button
             onClick={() => sync()}
-            className="shrink-0 underline underline-offset-2 font-bold"
+            className="shrink-0 min-h-0 h-9 underline underline-offset-2 font-bold"
           >
             Sync now
           </button>
