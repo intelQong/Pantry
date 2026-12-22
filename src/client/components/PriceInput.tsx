@@ -19,11 +19,13 @@ export function PriceInput({
   onChange,
   currency = CURRENCY_SYMBOL,
   placeholder = "Price (optional)",
+  label = "Price",
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
   currency?: string;
   placeholder?: string;
+  label?: string;
 }) {
   const [display, setDisplay] = useState(() => toInputValue(value));
   const lastEmitted = useRef<number | null>(value);
@@ -51,7 +53,7 @@ export function PriceInput({
   );
 
   return (
-    <div className="flex items-center gap-2 bg-surface-sunken rounded-lg px-3 py-2">
+    <div className="field field-group flex items-center gap-2 py-0!">
       <span className="text-text-secondary font-medium text-sm">{currency}</span>
       <input
         type="text"
@@ -59,8 +61,8 @@ export function PriceInput({
         value={display}
         onChange={handleChange}
         placeholder={placeholder}
-        aria-label="Price"
-        className="flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-tertiary"
+        aria-label={label}
+        className="flex-1 min-w-0 bg-transparent text-base text-text outline-none placeholder:text-text-tertiary"
       />
     </div>
   );

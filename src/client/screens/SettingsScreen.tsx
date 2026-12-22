@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import type { Member } from "@shared/types";
 import * as api from "../api";
+import { applyTheme, storedTheme, type Theme } from "../lib/theme";
 import { clearSnapshots } from "../lib/cache";
 import { useToast } from "../components/Toast";
 import { usePushSubscription } from "../hooks/usePushSubscription";
@@ -22,11 +23,7 @@ export function SettingsScreen({
   onRefresh: () => void;
   navigate?: (path: string) => void;
 }) {
-  const [theme, setTheme] = useState<"system" | "light" | "dark">(() => {
-    if (document.documentElement.classList.contains("dark")) return "dark";
-    if (document.documentElement.classList.contains("light")) return "light";
-    return "system";
-  });
+  const [theme, setTheme] = useState<Theme>(storedTheme);
   const [auditLogOpen, setAuditLogOpen] = useState(false);
   const { toast } = useToast();
   const { state: pushState, error: pushError, subscribe } = usePushSubscription();
@@ -49,13 +46,9 @@ export function SettingsScreen({
     }
   }, [toast]);
 
-  const handleThemeChange = useCallback((t: "system" | "light" | "dark") => {
+  const handleThemeChange = useCallback((t: Theme) => {
     setTheme(t);
-    const root = document.documentElement;
-    root.classList.remove("light", "dark");
-    if (t !== "system") root.classList.add(t);
-    // Persist to localStorage for instant load
-    localStorage.setItem("pantry-theme", t);
+    applyTheme(t);
   }, []);
 
   // A protected profile is challenged inline rather than switched straight into.
@@ -152,9 +145,9 @@ export function SettingsScreen({
       <div className="px-4 space-y-4 pb-8">
         {/* Current profile */}
         <section className="card p-4">
-          <h3 className="eyebrow mb-3">
+          <h2 className="eyebrow mb-3">
             Profile
-          </h3>
+          </h2>
           <div className="flex items-center gap-3 mb-3">
             <Avatar
               seed={currentMember?.id ?? "unknown"}
@@ -226,7 +219,7 @@ export function SettingsScreen({
             so the section is absent rather than shown-and-disabled. */}
         {currentMember?.isAdmin && (
         <section className="card p-4">
-          <h3 className="eyebrow mb-3">Profile lock</h3>
+          <h2 className="eyebrow mb-3">Profile lock</h2>
 
           <p className="text-sm text-text-secondary">
             {hasLock
@@ -300,9 +293,9 @@ export function SettingsScreen({
 
         {/* Theme */}
         <section className="card p-4">
-          <h3 className="eyebrow mb-3">
+          <h2 className="eyebrow mb-3">
             Appearance
-          </h3>
+          </h2>
           {/* An iOS segmented control: one track, the choice raised in it. */}
           <div className="flex p-0.5 rounded-[0.6rem] bg-surface-sunken" role="radiogroup" aria-label="Appearance">
             {(["system", "light", "dark"] as const).map((t) => (
@@ -325,9 +318,9 @@ export function SettingsScreen({
 
         {/* Notifications */}
         <section className="card p-4">
-          <h3 className="eyebrow mb-3">
+          <h2 className="eyebrow mb-3">
             Notifications
-          </h3>
+          </h2>
 
           {pushState === "ios-safari" ? (
             // On iOS, Notification.requestPermission() only works once the site
@@ -386,7 +379,7 @@ export function SettingsScreen({
         <section className="card p-4">
           <div className="flex items-center justify-between mb-2">
             <div>
-              <h3 className="eyebrow">Activity & System Log</h3>
+              <h2 className="eyebrow">Activity & System Log</h2>
               <p className="text-xs text-text-tertiary mt-0.5">
                 Undeletable audit trail of record deletions and system events.
               </p>
@@ -406,16 +399,6 @@ export function SettingsScreen({
             </div>
             <Icon name="chevron" className="w-4 h-4 text-text-tertiary" />
           </button>
-        </section>
-
-        {/* Coming soon */}
-        <section className="card p-4">
-          <h3 className="eyebrow mb-2">
-            More Settings
-          </h3>
-          <p className="text-sm text-text-tertiary">
-            Category & aisle order, and appearance customisation — coming soon.
-          </p>
         </section>
 
         {/* Logout */}

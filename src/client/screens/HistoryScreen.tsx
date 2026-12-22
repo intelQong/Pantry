@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { ProductIcon } from "../components/ProductIcon";
 import type { PurchaseWithItem, Category } from "@shared/types";
 import * as api from "../api";
+import { formatQty } from "../lib/units";
 import { Icon } from "../components/Icon";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { EmptyState } from "../components/EmptyState";
@@ -9,8 +10,9 @@ import { LoadFailed } from "../components/LoadFailed";
 import { PurchaseDaySheet } from "../components/PurchaseDaySheet";
 import { ItemDetailSheet } from "../components/ItemDetailSheet";
 import { formatMoney } from "../lib/money";
+import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
-import { groupByDay } from "../lib/utilities";
+import { groupByDay, formatTime } from "../lib/utilities";
 
 /**
  * Every shop, in the order it happened.
@@ -37,9 +39,6 @@ export function HistoryScreen({
       .getPurchases()
       .then(setPurchases)
       .catch((err) => {
-        // A past shop never changes, so unlike Insights this would be honest to
-        // cache. It is not cached yet only because nothing else writes it --
-        // worth doing the day someone wants to check a price in the aisle.
         setFailure(isOffline(err) ? "offline" : "error");
       });
   }, []);
@@ -47,6 +46,7 @@ export function HistoryScreen({
   useEffect(() => {
     load();
   }, [load]);
+  useReloadOnSync(load);
 
   const days = useMemo(() => groupByDay(purchases ?? []), [purchases]);
   const total = useMemo(
@@ -82,54 +82,61 @@ export function HistoryScreen({
     <div className="pb-6">
       <Header count={purchases.length} total={total} navigate={navigate} />
 
-      <div className="px-4 space-y-3">
-        {days.map((day) => (
-          <section key={day.key} className="card p-4">
-            <div className="flex items-baseline justify-between gap-3 mb-2.5">
-              <h2 className="text-sm font-semibold text-text">{day.label}</h2>
+      <div className="px-4 space-y-6">
+        {days.map((day, d) => (
+          <section key={day.key} aria-labelledby={`day-${day.key}`}>
+            <div className="flex items-center justify-between gap-3 px-1">
+              <h2 id={`day-${day.key}`} className="eyebrow">{day.label}</h2>
               <button
                 onClick={() => setEditingDay(day.key)}
-                className="flex items-baseline gap-1.5 text-sm font-medium text-accent-text tabular-nums"
+                aria-label={`Edit prices for ${day.label}`}
+                className="flex items-center gap-1 text-sm font-medium text-accent-text tabular-nums"
               >
                 {/* An unpriced trip would read as a free one, so the prompt
                     replaces the figure rather than sitting next to a ৳0. */}
                 {day.total > 0 ? formatMoney(day.total) : "Add prices"}
-                <Icon name="chevron" className="w-3.5 h-3.5 self-center" strokeWidth={2} />
+                <Icon name="chevron" className="w-3.5 h-3.5" strokeWidth={2} />
               </button>
             </div>
 
-            <ul className="divide-y divide-border-subtle">
-              {day.purchases.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 py-2">
-                  <ProductIcon name={p.itemName} size="sm" />
-                  <button
-                    onClick={() => setOpenItemId(p.itemId)}
-                    className="flex-1 min-w-0 text-left text-sm text-text truncate hover:text-accent-text transition-colors"
-                  >
-                    {p.itemName}
-                  </button>
-                  {/* Tapping the figures edits the shop; tapping the name goes
-                      to the item. Two targets, because from a row of numbers
-                      the thing you want is usually to correct them. */}
-                  <button
-                    onClick={() => setEditingDay(day.key)}
-                    aria-label={`Edit ${p.itemName} on ${day.label}`}
-                    className="flex items-center gap-3 shrink-0"
-                  >
-                    <span className="text-xs text-text-tertiary tabular-nums">
-                      {p.qty} {p.unit}
+            {/* The timeline: one line down the page, each purchase a stop on it.
+                It runs on into the gap before the next day, and stops at the
+                oldest purchase. */}
+            <ol className="relative">
+              <span
+                aria-hidden="true"
+                className={`absolute left-[6.125rem] -translate-x-1/2 w-0.5 bg-border top-0 ${
+                  d === days.length - 1 ? "bottom-8" : "-bottom-6"
+                }`}
+              />
+              {day.purchases.map((p) => {
+                const time = formatTime(p.purchasedAt);
+                return (
+                  <li key={p.id} className="relative flex items-center gap-3 py-1.5">
+                    <span className="w-[4.25rem] shrink-0 text-right text-xs text-text-secondary tabular-nums">
+                      {time}
                     </span>
-                    <span className="text-sm text-text tabular-nums w-16 text-right">
-                      {p.priceTotal !== null ? (
-                        formatMoney(p.priceTotal)
-                      ) : (
-                        <span className="text-text-tertiary">—</span>
-                      )}
+                    <span className="relative self-stretch flex items-center shrink-0">
+                      <span className="relative flex">
+                        <ProductIcon name={p.itemName} />
+                      </span>
                     </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <button
+                      onClick={() => setOpenItemId(p.itemId)}
+                      className="card flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2.5 text-left active:opacity-60 transition-opacity"
+                    >
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-base font-medium text-text truncate">{p.itemName}</span>
+                        <span className="block text-xs text-text-tertiary">{formatQty(p.qty, p.unit)}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium text-text tabular-nums">
+                        {p.priceTotal !== null ? formatMoney(p.priceTotal) : <span className="text-text-tertiary">—</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           </section>
         ))}
       </div>

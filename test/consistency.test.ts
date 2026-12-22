@@ -197,3 +197,90 @@ describe("an item delete racing a purchase on the other phone", () => {
     expect((await json(`/api/items/${bought.itemId}`, {}, memberCookie, "DELETE")).status).toBe(200);
   });
 });
+
+describe("deleting a purchase updates the item's last_purchased_at", () => {
+  it("rolls back last_purchased_at to the previous purchase when the newest is deleted", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const item = await (await json("/api/items", { name: "Rollback Milk" }, memberCookie)).json<{ id: string }>();
+    const p1 = await (await json("/api/purchases", { itemId: item.id, purchasedAt: now - 200 }, memberCookie)).json<{ id: string }>();
+    const p2 = await (await json("/api/purchases", { itemId: item.id, purchasedAt: now - 100 }, memberCookie)).json<{ id: string }>();
+
+    let row: { last_purchased_at: number | null } | null = await env.DB.prepare("SELECT last_purchased_at FROM item WHERE id = ?").bind(item.id).first<{ last_purchased_at: number | null }>();
+    expect(row?.last_purchased_at).toBe(now - 100);
+
+    // Delete the newest purchase
+    await json(`/api/purchases/${p2.id}`, {}, memberCookie, "DELETE");
+    row = await env.DB.prepare("SELECT last_purchased_at FROM item WHERE id = ?").bind(item.id).first<{ last_purchased_at: number }>();
+    expect(row?.last_purchased_at).toBe(now - 200);
+
+    // Delete the only remaining purchase
+    await json(`/api/purchases/${p1.id}`, {}, memberCookie, "DELETE");
+    row = await env.DB.prepare("SELECT last_purchased_at FROM item WHERE id = ?").bind(item.id).first<{ last_purchased_at: number | null }>();
+    expect(row?.last_purchased_at).toBeNull();
+  });
+});
+
+describe("POST /list resolves customName to existing item", () => {
+  it("links to existing item and does not create duplicate pending entry", async () => {
+    const item = await (await json("/api/items", { name: "Existing Sugar" }, memberCookie)).json<{ id: string }>();
+    const res = await json("/api/list", { customName: "existing sugar" }, memberCookie);
+    expect(res.status).toBe(201);
+    const entry = await res.json<{ itemId: string | null; customName: string | null }>();
+    expect(entry.itemId).toBe(item.id);
+    expect(entry.customName).toBeNull();
+
+    // Adding by itemId now merges instead of creating duplicate
+    const res2 = await json("/api/list", { itemId: item.id }, memberCookie);
+    expect(res2.status).toBe(200);
+
+    const list = await (await get("/api/list", memberCookie)).json<Array<{ displayName: string }>>();
+    expect(list.filter((e) => e.displayName.toLowerCase() === "existing sugar")).toHaveLength(1);
+  });
+});
+
+describe("POST /items validates defaultQty and restockIntervalDays", () => {
+  it("rejects zero and negative defaultQty", async () => {
+    expect((await json("/api/items", { name: "Bad Qty 1", defaultQty: 0 }, memberCookie)).status).toBe(400);
+    expect((await json("/api/items", { name: "Bad Qty 2", defaultQty: -5 }, memberCookie)).status).toBe(400);
+  });
+
+  it("rejects restockIntervalDays outside 1..365", async () => {
+    expect((await json("/api/items", { name: "Bad Interval", restockIntervalDays: 400 }, memberCookie)).status).toBe(400);
+  });
+});
+
+describe("POST /purchases handles concurrent item creation race", () => {
+  it("recovers gracefully when an item of the same name lands between find and insert", async () => {
+    let injected = false;
+    const origPrepare = env.DB.prepare.bind(env.DB);
+    env.DB.prepare = (query: string) => {
+      const stmt = origPrepare(query);
+      if (query.includes("INSERT INTO item") && !injected) {
+        injected = true;
+        const origBind = stmt.bind.bind(stmt);
+        stmt.bind = (...args: unknown[]) => {
+          const bound = origBind(...args);
+          const origStmtRun = bound.run.bind(bound);
+          bound.run = async () => {
+            const h = (await origPrepare("SELECT id FROM household").first<{ id: string }>())!;
+            await origPrepare(
+              "INSERT INTO item (id, household_id, name, is_staple, unit, created_at) VALUES (?,?,?,?,?,?)",
+            )
+              .bind(crypto.randomUUID(), h.id, "Raced Guava", 1, "pcs", 1)
+              .run();
+            return origStmtRun();
+          };
+          return bound;
+        };
+      }
+      return stmt;
+    };
+
+    const res = await json("/api/purchases", { itemName: "Raced Guava", priceTotal: 1000 }, memberCookie);
+    env.DB.prepare = origPrepare;
+    expect(res.status).toBe(201);
+    expect(await itemsNamed("Raced Guava")).toHaveLength(1);
+  });
+});
+
+

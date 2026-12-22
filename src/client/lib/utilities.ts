@@ -19,6 +19,37 @@ export function epochSecondsToDateInput(seconds: number): string {
   return `${d.getFullYear()}-${month}-${day}`;
 }
 
+/** For `<input type="datetime-local">`: 'YYYY-MM-DDTHH:MM' in the phone's own time. */
+export function epochSecondsToDateTimeInput(seconds: number): string {
+  const d = new Date(seconds * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${epochSecondsToDateInput(seconds)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** An emptied field means now, rather than a purchase with no date. */
+export function dateTimeInputToEpochSeconds(value: string): number {
+  const ms = new Date(value).getTime();
+  return Math.floor((Number.isNaN(ms) ? Date.now() : ms) / 1000);
+}
+
+/**
+ * '3:42 PM', or null when only the day is known: spends logged before times
+ * were recorded are all stamped exactly midnight, and "12:00 AM" would be a
+ * made-up time.
+ */
+export function formatTime(seconds: number): string | null {
+  const d = new Date(seconds * 1000);
+  if (d.getHours() + d.getMinutes() + d.getSeconds() === 0) return null;
+  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** '15 Dec, 3:42 PM', or just the day when that is all there is. */
+export function formatWhen(seconds: number): string {
+  const day = new Date(seconds * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const time = formatTime(seconds);
+  return time ? `${day}, ${time}` : day;
+}
+
 export interface PurchaseDay<T> {
   /** 'YYYY-MM-DD', used as the React key and for sorting. */
   key: string;

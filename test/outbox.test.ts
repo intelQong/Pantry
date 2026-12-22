@@ -12,6 +12,7 @@ import {
   enqueue,
   removeOp,
   remapEntryId,
+  reconcile,
   isResolvedLocally,
   type OutboxOp,
   type SendResult,
@@ -72,8 +73,8 @@ describe("classify", () => {
     expect(outcome).toEqual({ type: "dropped", reason: "That item doesn't exist." });
   });
 
-  it("drops a 401 rather than blocking the queue behind a dead session", () => {
-    expect(classify({ status: 401 }).type).toBe("dropped");
+  it("keeps work through a dead session, so logging back in can send it", () => {
+    expect(classify({ status: 401 }).type).toBe("retry");
   });
 });
 
@@ -304,5 +305,48 @@ describe("queue bookkeeping", () => {
       qty: null,
     };
     expect(isResolvedLocally([add], "x")).toBe(false);
+  });
+});
+
+describe("reconcile", () => {
+  it("keeps a tap made while the drain was running, pointed at the real entry id", async () => {
+    const add: OutboxOp = {
+      kind: "add", id: "local", createdAt: 1, attempts: 0, itemId: null, customName: "Mangoes", qty: null,
+    };
+    let live: OutboxOp[] = [add];
+    const sent = live;
+    const { queue: left, remapped } = await drain(sent, async () => {
+      live = enqueue(live, buy("late", "local")); // tapped mid-request
+      return { status: 201, entryId: "real" };
+    });
+    expect(reconcile(sent, left, live, remapped)).toEqual([buy("late", "real")]);
+  });
+
+  it("does not bring back an operation cancelled mid-drain", async () => {
+    const sent = [buy("a"), buy("b")];
+    const { queue: left, remapped } = await drain(sent, async () => ({ status: null }));
+    expect(reconcile(sent, left, removeOp(sent, "b"), remapped).map((o) => o.id)).toEqual(["a"]);
+  });
+});
+
+describe("calls", () => {
+  const call = (method: "POST" | "PATCH" | "DELETE", path: string, body = {}): OutboxOp => ({
+    kind: "call", id: path, createdAt: 1, attempts: 0, method, path, body,
+  });
+
+  it("points a removal at the real row once its add has synced", async () => {
+    const add: OutboxOp = { kind: "add", id: "local", createdAt: 1, attempts: 0, itemId: null, customName: "Jam", qty: null };
+    const sent: string[] = [];
+    await drain([add, call("DELETE", "/list/local")], async (op) => {
+      sent.push(describeRequest(op).path);
+      return op.kind === "add" ? { status: 201, entryId: "real" } : { status: 200 };
+    });
+    expect(sent).toEqual(["/list", "/list/real"]);
+  });
+
+  it.each([401, 403, 429, 503])("keeps offline work when the server answers %i", async (status) => {
+    const { queue, summary } = await drain([call("POST", "/purchases")], async () => ({ status }));
+    expect(queue).toHaveLength(1);
+    expect(summary.dropped).toEqual([]);
   });
 });

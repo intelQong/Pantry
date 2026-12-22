@@ -29,8 +29,8 @@ recording, and customizable throughout.
 - **Magic-link email** — blocked on not owning a domain.
 - **Durable Objects / real-time sync** — two people do not need it; refetch-on-focus is
   enough.
-- Barcode scanning, receipt OCR, price comparison, meal planning, multi-household,
-  offline write queueing. All out of scope.
+- Barcode scanning, receipt OCR, price comparison, meal planning, multi-household.
+  All out of scope.
 
 ## The core loop
 
@@ -94,7 +94,7 @@ arithmetic, which breaks twice a year on DST.
 The digest excludes anything already on the pending list — nagging about something
 already handled is how you train someone to ignore notifications.
 
-## Screens (not built yet)
+## Screens
 
 - **Today** — what's due, grouped by urgency; one tap adds to the shop list.
 - **Shop list** — the shared next-visit list; either person adds.

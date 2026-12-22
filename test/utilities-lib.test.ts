@@ -4,6 +4,9 @@ import {
   epochSecondsToDateInput,
   groupByMonth,
   getNextMonthLabel,
+  epochSecondsToDateTimeInput,
+  dateTimeInputToEpochSeconds,
+  formatTime,
   getMonthName,
   groupMonthlyBills,
   findDuplicatePurchases,
@@ -242,3 +245,15 @@ describe("findHistoryDuplicate", () => {
 });
 
 
+
+describe("purchase times", () => {
+  const at = Math.floor(new Date(2026, 11, 15, 15, 42).getTime() / 1000);
+  it("round-trips through the datetime field", () => {
+    expect(epochSecondsToDateTimeInput(at)).toBe("2026-12-15T15:42");
+    expect(dateTimeInputToEpochSeconds("2026-12-15T15:42")).toBe(at);
+  });
+  it("shows no time for old day-only entries", () => {
+    expect(formatTime(at)).toMatch(/3:42|15:42/);
+    expect(formatTime(Math.floor(new Date(2026, 11, 15).getTime() / 1000))).toBeNull();
+  });
+});

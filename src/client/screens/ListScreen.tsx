@@ -5,8 +5,10 @@ import * as api from "../api";
 import { Icon } from "../components/Icon";
 import { suggest } from "../lib/catalog";
 import { parseQty } from "../lib/numbers";
-import { readSnapshot, writeSnapshot, isOffline } from "../lib/cache";
+import { isOffline } from "../lib/cache";
 import type { OutboxOp } from "../lib/outbox";
+import { formatQty, unitFor } from "../lib/units";
+import { overlayList } from "../lib/overlay";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
@@ -23,39 +25,27 @@ export function ListScreen({
   const [entries, setEntries] = useState<ListEntry[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [query, setQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const { toast } = useToast();
-  const { online, queue, queueAdd, cancelQueued } = useOutbox();
+  const { online, queue, syncing, queueAdd, cancelQueued } = useOutbox();
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const unitOf = (e: ListEntry) =>
+    e.unit ?? items.find((i) => i.id === e.itemId)?.unit ?? unitFor(e.displayName);
 
   const catMap = new Map(categories.map((c) => [c.id, c]));
 
   const fetchAll = useCallback(async () => {
-    setFailed(false);
+    setFailure(null);
     try {
       const [listData, allItems] = await Promise.all([api.getList(), api.getItems()]);
       // Utilities are not bought at the shop, so they stay out of quick-add.
-      // Filtered here too, not just in Pantry: both screens write the same
-      // "items" snapshot, and an unfiltered write would put gas and wifi back
-      // into the other screen's offline copy.
-      const itemsData = allItems.filter((i) => !i.isUtility);
-      writeSnapshot("list", listData);
-      writeSnapshot("items", itemsData);
       setEntries(listData);
-      setItems(itemsData);
+      setItems(allItems.filter((i) => !i.isUtility));
     } catch (err) {
-      // A failure that is not the network is the server erroring. Falling back
-      // to the cache there would show a stale list as though it were live, and
-      // rethrowing (as this used to) escapes the effect as an unhandled
-      // rejection and leaves the screen claiming the pantry is empty.
-      if (!isOffline(err)) {
-        setFailed(true);
-        return;
-      }
-      setEntries(readSnapshot<ListEntry[]>("list")?.value ?? []);
-      setItems(readSnapshot<Item[]>("items")?.value ?? []);
+      setFailure(isOffline(err) ? "offline" : "error");
     } finally {
       setLoading(false);
     }
@@ -65,14 +55,16 @@ export function ListScreen({
   // moment a sync finishes -- that is when the server first has rows for the
   // adds this screen has been showing from the queue.
   useEffect(() => {
-    if (online && queue.length === 0) fetchAll();
+    // `loading` lets the first load through offline too, where fetchAll falls
+    // back to the snapshot; without it the screen span forever with no signal.
+    if (loading || (online && queue.length === 0)) fetchAll();
   }, [fetchAll, online, queue.length]);
 
   // Adds that have not reached the server yet, shown alongside the real ones.
   // Matched on clientId so a synced entry replaces its queued twin instead of
   // appearing twice in the gap before the refetch lands.
   const synced = new Set(entries.map((e) => e.clientId).filter(Boolean));
-  const pendingAdds: ListEntry[] = queue
+  const queued = queue
     .filter((op): op is Extract<OutboxOp, { kind: "add" }> => op.kind === "add")
     .filter((op) => !synced.has(op.id))
     .map((op) => ({
@@ -83,12 +75,15 @@ export function ListScreen({
         op.customName ?? items.find((i) => i.id === op.itemId)?.name ?? "New item",
       categoryId: op.itemId ? (items.find((i) => i.id === op.itemId)?.categoryId ?? null) : null,
       qty: op.qty,
+      unit: items.find((i) => i.id === op.itemId)?.unit ?? null,
       note: null,
       addedBy: null,
       addedAt: op.createdAt,
-      status: "pending",
+      status: "pending" as const,
       clientId: op.id,
     }));
+  // Run through the overlay, so editing or removing one before it syncs shows.
+  const pendingAdds = overlayList(queued, queue);
 
   const allEntries = [...entries, ...pendingAdds];
 
@@ -150,6 +145,7 @@ export function ListScreen({
           displayName,
           categoryId,
           qty: op.qty,
+          unit: null,
           note: null,
           addedBy: null,
           addedAt: op.createdAt,
@@ -179,23 +175,17 @@ export function ListScreen({
       );
       if (!existing) return false;
 
-      // An unsent row has no server id to PATCH -- same limit as handleSaveQty.
-      if (isPending(existing.id)) {
-        toast(`${existing.displayName} is already on the list`, "info");
-        return true;
-      }
-
       // A blank qty means "one of these", so the first bump reads as ×2.
       const qty = (existing.qty ?? 1) + 1;
       setEntries((prev) => prev.map((e) => (e.id === existing.id ? { ...e, qty } : e)));
-      toast(`${existing.displayName} is already on the list — now ×${qty}`, "info");
-      api.updateListEntry(existing.id, { qty }).catch((err) => {
-        toast(isOffline(err) ? "Quantities need a connection" : "Couldn't save the quantity", "error");
+      toast(`${existing.displayName} is already on the list — now ${formatQty(qty, unitOf(existing))}`, "info");
+      api.updateListEntry(existing.id, { qty }).catch((err: unknown) => {
+        toast(err instanceof api.ApiRequestError ? err.body.message : "Couldn't save the quantity", "error");
         fetchAll();
       });
       return true;
     },
-    [allEntries, isPending, toast, fetchAll],
+    [allEntries, toast, fetchAll],
   );
 
   const handleAddItem = useCallback(
@@ -235,30 +225,25 @@ export function ListScreen({
       const qty = trimmed === "" ? null : parseQty(trimmed, 1);
       if (qty === previous) return; // nothing typed, or typed back to the same
 
-      // A row that has not synced has no server id to PATCH. Editing it is not
-      // worth a queued operation of its own -- it can just be removed and
-      // re-added -- so say what is true rather than dropping the keystrokes.
-      if (isPending(id)) {
-        toast("Set the quantity once this has synced", "info");
-        return;
-      }
-
       setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, qty } : e)));
       try {
         await api.updateListEntry(id, { qty });
       } catch (err) {
-        toast(isOffline(err) ? "Quantities need a connection" : "Couldn't save the quantity", "error");
+        toast(err instanceof api.ApiRequestError ? err.body.message : "Couldn't save the quantity", "error");
         fetchAll();
       }
     },
-    [toast, fetchAll, isPending],
+    [toast, fetchAll],
   );
 
   const handleDelete = useCallback(
     async (id: string) => {
       // Removing something added moments ago and not yet sent just drops the
       // queued operation -- there is nothing on the server to delete.
-      if (isPending(id)) {
+      // While a sync is running it may already be on its way, so then it has to
+      // be deleted like any other row.
+      if (isPending(id) && !syncing) {
+        setEntries((prev) => prev.filter((e) => e.id !== id));
         cancelQueued(id);
         return;
       }
@@ -267,15 +252,15 @@ export function ListScreen({
       try {
         await api.deleteListEntry(id);
       } catch (err) {
-        toast(isOffline(err) ? "Removing needs a connection" : "Failed to remove", "error");
+        toast(err instanceof api.ApiRequestError ? err.body.message : "Failed to remove", "error");
         fetchAll();
       }
     },
-    [toast, fetchAll, isPending, cancelQueued],
+    [toast, fetchAll, isPending, cancelQueued, syncing],
   );
 
   if (loading) return <LoadingSpinner />;
-  if (failed) return <LoadFailed offline={false} onRetry={fetchAll} />;
+  if (failure) return <LoadFailed offline={failure === "offline"} onRetry={fetchAll} />;
 
   // Group entries by category
   const grouped: { cat: Category | null; entries: ListEntry[] }[] = [];
@@ -304,7 +289,7 @@ export function ListScreen({
 
       {/* Quick add bar */}
       <div className="px-4 mb-3 relative">
-        <div className="flex items-center gap-2 bg-surface-sunken rounded-xl px-3 py-2 focus-within:border-accent-400 transition-all">
+        <div className="flex items-center gap-2 field-group bg-surface-sunken rounded-xl px-3">
           <Icon name="plus" className="w-4 h-4 text-text-tertiary shrink-0" strokeWidth={1.5} />
           <input
             ref={inputRef}
@@ -319,7 +304,8 @@ export function ListScreen({
               if (e.key === "Enter") handleAddCustom();
             }}
             placeholder="Add an item…"
-            className="flex-1 bg-transparent text-sm text-text outline-none placeholder:text-text-tertiary"
+            aria-label="Add an item"
+            className="flex-1 min-w-0 bg-transparent text-base text-text outline-none placeholder:text-text-tertiary"
           />
 
         </div>
@@ -376,22 +362,22 @@ export function ListScreen({
           <div className="px-4 space-y-4 pb-28">
             {grouped.map(({ cat, entries: groupEntries }) => (
               <section key={cat?.id ?? "none"}>
-                <h3 className="flex items-center gap-2 eyebrow px-1 mb-2">
+                <h2 className="flex items-center gap-2 eyebrow px-1 mb-2">
                   {cat && (
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
                   )}
                   {cat?.name ?? "Other"}
-                </h3>
+                </h2>
                 <div className="grouped">
                   {groupEntries.map((entry) => (
                     <div
                       key={entry.id}
                       className="flex items-center gap-3 px-4 py-2"
                     >
-                      <ProductIcon name={entry.displayName} />
+                      <ProductIcon name={entry.displayName} color={cat?.color} />
                       <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5">
-                          <span className="block text-sm font-medium text-text truncate">
+                          <span className="block text-base font-medium text-text truncate">
                             {entry.displayName}
                           </span>
                           {/* On the list, but not yet on the server. */}
@@ -417,8 +403,7 @@ export function ListScreen({
                           Uncontrolled, so there is no per-row draft state and
                           nothing to race: the key resets it if the value
                           changes underneath. */}
-                      <span className="flex items-center gap-1 shrink-0 bg-surface-sunken rounded-lg px-2 py-1">
-                        <span className="text-text-tertiary text-xs">×</span>
+                      <span className="flex items-center field-group gap-1 shrink-0 bg-surface-sunken rounded-lg px-2">
                         <input
                           key={`${entry.id}:${entry.qty ?? ""}`}
                           defaultValue={entry.qty === null ? "" : String(entry.qty)}
@@ -429,13 +414,17 @@ export function ListScreen({
                           inputMode="decimal"
                           placeholder="1"
                           aria-label={`Quantity for ${entry.displayName}`}
-                          className="w-8 bg-transparent text-sm text-text text-center outline-none placeholder:text-text-tertiary"
+                          className="w-9 bg-transparent text-base text-text text-center outline-none placeholder:text-text-tertiary"
                         />
+                        <span className="text-xs text-text-secondary">
+                          {unitOf(entry)}
+                        </span>
                       </span>
 
                       <button
                         onClick={() => handleDelete(entry.id)}
-                        className="shrink-0 w-7 h-7 rounded-full text-text-tertiary hover:text-danger hover:bg-danger-bg flex items-center justify-center transition-colors"
+                        aria-label={`Remove ${entry.displayName}`}
+                        className="icon-button -mr-3 rounded-full text-text-tertiary hover:text-danger transition-colors"
                       >
                         <Icon name="close" className="w-4 h-4" strokeWidth={1.5} />
                       </button>

@@ -41,6 +41,21 @@ export type OutboxOp =
       itemId: string | null;
       customName: string | null;
       qty: number | null;
+    }
+  /**
+   * Any other write -- adding or deleting an item, logging a spend, removing a
+   * list entry -- kept as the request it is. The server makes each safe to
+   * repeat: creates carry an id made here, edits set absolute values, and a
+   * second delete is a 404, which counts as done.
+   */
+  | {
+      kind: "call";
+      id: string;
+      createdAt: number;
+      attempts: number;
+      method: "POST" | "PATCH" | "DELETE";
+      path: string;
+      body: Record<string, unknown>;
     };
 
 /** What happened to one operation, and therefore what to do with it. */
@@ -74,6 +89,8 @@ export interface DrainSummary {
   dropped: { op: OutboxOp; reason: string }[];
   /** True when draining stopped early because the network is still down. */
   stalled: boolean;
+  /** Stopped because this device is logged out. The work waits for the login. */
+  needsLogin?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -105,8 +122,13 @@ export function classify(result: SendResult): Outcome {
   // by being rewritten. Keep it and come back.
   if (status >= 500) return { type: "retry" };
 
+  // Logged out, no profile chosen, timed out or rate-limited: nothing is wrong
+  // with the operation. Discarding here would erase a whole offline shop
+  // because a session happened to expire during it.
+  if (status === 401 || status === 403 || status === 408 || status === 429) return { type: "retry" };
+
   // Any other 4xx is a request this server will never accept — a validation
-  // error, a deleted item, a lost session. Retrying it forever would block
+  // error or a deleted item. Retrying it forever would block
   // every operation queued behind it.
   return { type: "dropped", reason: body?.message ?? `Rejected with ${status}` };
 }
@@ -120,14 +142,16 @@ export function removeOp(queue: OutboxOp[], id: string): OutboxOp[] {
 }
 
 /**
- * Repoints every queued buy/skip from a local entry id to the real one.
+ * Repoints everything queued for a list entry from a local entry id to the real one.
  *
  * Exported for the tests; `drain` calls it as soon as an add comes back.
  */
 export function remapEntryId(queue: OutboxOp[], from: string, to: string): OutboxOp[] {
-  return queue.map((op) =>
-    (op.kind === "buy" || op.kind === "skip") && op.entryId === from ? { ...op, entryId: to } : op,
-  );
+  return queue.map((op) => {
+    if ((op.kind === "buy" || op.kind === "skip") && op.entryId === from) return { ...op, entryId: to };
+    if (op.kind === "call" && op.path === `/list/${from}`) return { ...op, path: `/list/${to}` };
+    return op;
+  });
 }
 
 /** True if the entry already has a queued buy or skip — used to avoid double-tapping. */
@@ -142,7 +166,7 @@ export function isResolvedLocally(queue: OutboxOp[], entryId: string): boolean {
 /* ------------------------------------------------------------------ */
 
 export interface QueuedRequest {
-  method: "POST";
+  method: "POST" | "PATCH" | "DELETE";
   path: string;
   body: Record<string, unknown>;
 }
@@ -156,6 +180,8 @@ export interface QueuedRequest {
  * that sets the restock interval. A skip must reach /skip and nothing else.
  */
 export function describeRequest(op: OutboxOp): QueuedRequest {
+  if (op.kind === "call") return { method: op.method, path: op.path, body: op.body };
+
   if (op.kind === "buy") {
     return {
       method: "POST",
@@ -200,8 +226,9 @@ export function describeRequest(op: OutboxOp): QueuedRequest {
 export async function drain(
   queue: OutboxOp[],
   send: (op: OutboxOp) => Promise<SendResult>,
-): Promise<{ queue: OutboxOp[]; summary: DrainSummary }> {
+): Promise<{ queue: OutboxOp[]; summary: DrainSummary; remapped: [from: string, to: string][] }> {
   const summary: DrainSummary = { synced: 0, already: 0, dropped: [], stalled: false };
+  const remapped: [string, string][] = [];
   let remaining = [...queue];
 
   while (remaining.length > 0) {
@@ -218,6 +245,7 @@ export async function drain(
 
     if (outcome.type === "retry") {
       summary.stalled = true;
+      summary.needsLogin = result?.status === 401 || result?.status === 403;
       remaining = [{ ...op, attempts: op.attempts + 1 }, ...remaining.slice(1)];
       break;
     }
@@ -232,10 +260,31 @@ export async function drain(
     // queued behind it that was still pointing at the local one.
     if (op.kind === "add" && result?.entryId && result.entryId !== op.id) {
       remaining = remapEntryId(remaining, op.id, result.entryId);
+      remapped.push([op.id, result.entryId]);
     }
   }
 
-  return { queue: remaining, summary };
+  return { queue: remaining, summary, remapped };
+}
+
+/**
+ * The queue after a drain, given what it looks like *now*.
+ *
+ * A drain spends seconds on the network while the person keeps tapping. Writing
+ * its leftovers straight back would erase everything queued in the meantime, so
+ * later operations are kept (and repointed at any real ids the drain learned),
+ * and anything cancelled in the meantime stays cancelled.
+ */
+export function reconcile(
+  sent: OutboxOp[],
+  left: OutboxOp[],
+  live: OutboxOp[],
+  remapped: [from: string, to: string][],
+): OutboxOp[] {
+  const sentIds = new Set(sent.map((op) => op.id));
+  const liveIds = new Set(live.map((op) => op.id));
+  const next = [...left.filter((op) => liveIds.has(op.id)), ...live.filter((op) => !sentIds.has(op.id))];
+  return remapped.reduce((queue, [from, to]) => remapEntryId(queue, from, to), next);
 }
 
 /* ------------------------------------------------------------------ */

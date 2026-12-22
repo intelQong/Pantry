@@ -70,6 +70,8 @@ export interface ListEntry {
   displayName: string;
   categoryId: string | null;
   qty: number | null;
+  /** The item's unit; null for free text, which has no item yet. */
+  unit: string | null;
   note: string | null;
   addedBy: string | null;
   addedAt: number;

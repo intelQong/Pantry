@@ -153,8 +153,7 @@ export function ProfilePickScreen({
               </span>
               {loading === m.id ? (
                 <span
-                  className="w-4 h-4 rounded-full border-2 border-accent-200 border-t-accent-600"
-                  style={{ animation: "spin 0.7s linear infinite" }}
+                  className="w-4 h-4 rounded-full border-2 border-accent-200 border-t-accent-600 animate-spin"
                 />
               ) : (
                 <Icon name="chevron" className="w-4 h-4 text-text-tertiary" />

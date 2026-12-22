@@ -1,5 +1,5 @@
 import { Icon } from "./Icon";
-import { createContext, useContext, useCallback, useState, type ReactNode } from "react";
+import { createContext, useContext, useCallback, useMemo, useState, type ReactNode } from "react";
 
 interface Toast {
   id: number;
@@ -28,12 +28,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }, 2800);
   }, []);
 
+  const value = useMemo(() => ({ toast }), [toast]);
+
   return (
-    <ToastContext value={{ toast }}>
+    <ToastContext value={value}>
       {children}
       <div
         className="fixed left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-2 pointer-events-none w-max max-w-[calc(100vw-2rem)]"
-        style={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom, 0px))" }}
+        // At the top, where nothing needs tapping: at the bottom it sat over the
+        // buttons of whatever sheet was open.
+        style={{ top: "calc(2.75rem + env(safe-area-inset-top, 0px))" }}
         role="status"
         aria-live="polite"
       >
@@ -42,6 +46,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           // symbol saying how it went, rather than a slab of colour.
           <div
             key={t.id}
+            // Failures interrupt; everything else waits its turn.
+            role={t.type === "error" ? "alert" : undefined}
             className="animate-pop flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg text-sm font-medium text-center text-white bg-[rgb(30_30_30/0.86)] backdrop-blur-xl"
           >
             {t.type === "error" ? (

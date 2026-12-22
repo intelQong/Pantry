@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { nowSeconds } from "../env";
 import { requireSession, requireMember } from "../middleware";
-import { isValidQty } from "./purchases";
+import { isValidQty, findItemByName } from "./purchases";
 import { auditStatement } from "../audit";
 import { notifyListActivity } from "../activity";
 import type { ListEntry } from "../../shared/types";
@@ -16,6 +16,7 @@ interface ListEntryRow {
   display_name: string;
   category_id: string | null;
   qty: number | null;
+  unit: string | null;
   note: string | null;
   added_by: string | null;
   added_at: number;
@@ -31,6 +32,7 @@ function toListEntry(row: ListEntryRow): ListEntry {
     displayName: row.display_name,
     categoryId: row.category_id,
     qty: row.qty,
+    unit: row.unit,
     note: row.note,
     addedBy: row.added_by,
     addedAt: row.added_at,
@@ -43,7 +45,7 @@ function toListEntry(row: ListEntryRow): ListEntry {
 const ENTRY_COLUMNS = `le.id, le.item_id, le.custom_name,
             COALESCE(i.name, le.custom_name) AS display_name,
             i.category_id AS category_id,
-            le.qty, le.note, le.added_by, le.added_at, le.status, le.client_id`;
+            le.qty, i.unit AS unit, le.note, le.added_by, le.added_at, le.status, le.client_id`;
 
 /** Pending entries in aisle order: category sort_order, then when they were added. */
 list.get("/list", requireSession, async (c) => {
@@ -111,9 +113,12 @@ async function findPendingDuplicate(
   if (itemId) {
     return db
       .prepare(
-        "SELECT id, qty, note FROM list_entry WHERE household_id = ? AND item_id = ? AND status = 'pending'",
+        `SELECT le.id, le.qty, le.note
+           FROM list_entry le
+          WHERE le.household_id = ? AND le.status = 'pending'
+            AND (le.item_id = ? OR LOWER(le.custom_name) = (SELECT LOWER(name) FROM item WHERE id = ?))`,
       )
-      .bind(householdId, itemId)
+      .bind(householdId, itemId, itemId)
       .first<MergeTarget>();
   }
 
@@ -179,7 +184,19 @@ list.post("/list", requireMember, async (c) => {
 
   const now = nowSeconds();
 
-  const customName = itemId ? null : body.customName!.trim();
+  let customName = itemId ? null : body.customName!.trim();
+
+  // If the typed name already exists as a pantry item, link to it directly
+  // rather than creating an untracked custom_name twin. This gives it the
+  // item's category, aisle order and default quantity immediately, and stops
+  // the pending list from holding two rows for the same thing.
+  if (!itemId && customName) {
+    const existingItemId = await findItemByName(c.env.DB, session.householdId, customName);
+    if (existingItemId) {
+      itemId = existingItemId;
+      customName = null;
+    }
+  }
 
   // Pushed after the response, so the other phone hearing about it never
   // slows down the phone doing it. A replayed add returned above, so it is

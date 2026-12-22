@@ -6,6 +6,7 @@ import { relearnInterval } from "../restock";
 import { auditStatement } from "../audit";
 // Pure and dependency-free, so the audit summary shows money exactly as the app does.
 import { formatMoney } from "../../client/lib/money";
+import { unitFor } from "../../client/lib/units";
 import { notifyListActivity } from "../activity";
 import type { Purchase } from "../../shared/types";
 
@@ -52,6 +53,10 @@ export function isValidQty(value: unknown): value is number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
+/** A UUID the client made, so a create queued offline can be repeated safely. */
+export const isClientId = (v: unknown): v is string =>
+  typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+
 /** How far back a client is allowed to backdate a purchase. */
 const BACKDATE_WINDOW_SECONDS = 30 * 86400;
 
@@ -84,7 +89,7 @@ function resolvePurchasedAt(value: number | undefined, now: number): number {
  * list merges by, so "rice" typed on the list and "Rice" in the pantry are one
  * item, not a twin that splits the purchase history and the learned interval.
  */
-async function findItemByName(db: D1Database, householdId: string, name: string): Promise<string | null> {
+export async function findItemByName(db: D1Database, householdId: string, name: string): Promise<string | null> {
   const row = await db
     .prepare("SELECT id FROM item WHERE household_id = ? AND LOWER(name) = LOWER(?) ORDER BY rowid LIMIT 1")
     .bind(householdId, name)
@@ -168,9 +173,9 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
       const newItemId = crypto.randomUUID();
       try {
         await c.env.DB.prepare(
-          `INSERT INTO item (id, household_id, name, created_by, created_at, last_purchased_at)
-           VALUES (?,?,?,?,?,?)`,
-        ).bind(newItemId, session.householdId, entry.custom_name, session.memberId, now, purchasedAt).run();
+          `INSERT INTO item (id, household_id, name, unit, created_by, created_at, last_purchased_at)
+           VALUES (?,?,?,?,?,?,?)`,
+        ).bind(newItemId, session.householdId, entry.custom_name, unitFor(entry.custom_name), session.memberId, now, purchasedAt).run();
         itemIdForPurchase = newItemId;
       } catch (err) {
         // Lost a race with another add of the same name; use the winner's row.
@@ -270,6 +275,7 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
 purchases.post("/purchases", requireMember, async (c) => {
   const session = c.get("session");
   const body = await c.req.json<{
+    id?: string;
     itemId?: string;
     itemName?: string;
     qty?: number;
@@ -278,6 +284,18 @@ purchases.post("/purchases", requireMember, async (c) => {
     note?: string | null;
     purchasedAt?: number;
   }>();
+
+  // A repeat of one that already landed, whose reply was lost. Without this an
+  // offline spend could be counted twice in the bill.
+  if (isClientId(body.id)) {
+    const seen = await c.env.DB.prepare(
+      `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note
+         FROM purchase WHERE id = ? AND household_id = ?`,
+    )
+      .bind(body.id, session.householdId)
+      .first<PurchaseRow>();
+    if (seen) return c.json(toPurchase(seen));
+  }
 
   // Validated before anything is written: an item created for a purchase that
   // then gets rejected would sit in the pantry with no history, nagging.
@@ -307,22 +325,29 @@ purchases.post("/purchases", requireMember, async (c) => {
     itemId = (await findItemByName(c.env.DB, session.householdId, rawName)) ?? undefined;
     if (!itemId) {
       itemId = crypto.randomUUID();
-      await c.env.DB.prepare(
-        `INSERT INTO item (id, household_id, name, is_staple, unit, created_by, created_at, last_purchased_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(
-          itemId,
-          session.householdId,
-          rawName,
-          // A named thing is worth tracking; the catch-all bucket is not.
-          typedName ? 1 : 0,
-          body.unit?.trim() || "pcs",
-          session.memberId,
-          now,
-          purchasedAt,
+      try {
+        await c.env.DB.prepare(
+          `INSERT INTO item (id, household_id, name, is_staple, unit, created_by, created_at, last_purchased_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run();
+          .bind(
+            itemId,
+            session.householdId,
+            rawName,
+            // A named thing is worth tracking; the catch-all bucket is not.
+            typedName ? 1 : 0,
+            body.unit?.trim() || unitFor(rawName),
+            session.memberId,
+            now,
+            purchasedAt,
+          )
+          .run();
+      } catch (err) {
+        // Lost a race with another add of the same name; use the winner's row.
+        const won = await findItemByName(c.env.DB, session.householdId, rawName);
+        if (!won) throw err;
+        itemId = won;
+      }
     }
   }
 
@@ -336,7 +361,7 @@ purchases.post("/purchases", requireMember, async (c) => {
     return c.json({ error: "unknown_item", message: "That item doesn't exist." }, 400);
   }
 
-  const id = crypto.randomUUID();
+  const id = isClientId(body.id) ? body.id : crypto.randomUUID();
   const qty = body.qty ?? item.default_qty;
   const unit = body.unit?.trim() || item.unit;
 
@@ -469,7 +494,7 @@ purchases.get("/purchases", requireSession, async (c) => {
        LEFT JOIN category cat ON cat.id = i.category_id
       WHERE p.household_id = ? ${includeAll ? "" : "AND COALESCE(cat.name, '') != 'Utilities'"}
       ORDER BY p.purchased_at DESC, p.rowid DESC
-      LIMIT 500`,
+      LIMIT 2000`,
   )
     .bind(session.householdId)
     .all<PurchaseRow & { item_name: string }>();
@@ -550,6 +575,17 @@ purchases.delete("/purchases/:id", requireMember, async (c) => {
       },
     }),
     c.env.DB.prepare("DELETE FROM purchase WHERE id = ? AND household_id = ?").bind(id, session.householdId),
+    // Rolls last_purchased_at back to the previous purchase, or NULL if none
+    // remain -- otherwise deleting an accidental buy leaves the restock status
+    // and due dates anchored to a purchase that was deleted.
+    c.env.DB.prepare(
+      `UPDATE item
+          SET last_purchased_at = (
+            SELECT MAX(purchased_at) FROM purchase
+             WHERE item_id = ? AND household_id = ?
+          )
+        WHERE id = ? AND household_id = ?`,
+    ).bind(purchaseRow.item_id, session.householdId, purchaseRow.item_id, session.householdId),
   ]);
 
   await relearnInterval(c.env.DB, purchaseRow.item_id, session.householdId);

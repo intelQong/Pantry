@@ -4,13 +4,18 @@ import { nowSeconds } from "../env";
 import { requireSession, requireMember } from "../middleware";
 import { computeStatus, byUrgency } from "../restock";
 import { auditStatement } from "../audit";
-import { isValidPriceTotal as isValidPrice, isValidQty } from "./purchases";
+import { isValidPriceTotal as isValidPrice, isValidQty, isClientId } from "./purchases";
+import { unitFor } from "../../client/lib/units";
 import type { Item, Category, ItemWithStatus } from "../../shared/types";
 
 const items = new Hono<AppEnv>();
 
 /** How far ahead of due an item starts showing as due_soon, absent a member profile. */
 const DEFAULT_LEAD_DAYS = 2;
+
+/** Whole days within the range the restock engine accepts, or absent. */
+const isValidInterval = (v: unknown) =>
+  v === undefined || (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 365);
 
 interface ItemRow {
   id: string;
@@ -144,6 +149,7 @@ items.get("/today", requireMember, async (c) => {
 items.post("/items", requireMember, async (c) => {
   const session = c.get("session");
   const body = await c.req.json<{
+    id?: string;
     name?: string;
     categoryId?: string | null;
     unit?: string;
@@ -156,6 +162,15 @@ items.post("/items", requireMember, async (c) => {
     intervalLocked?: boolean;
   }>();
 
+  // Added offline, the item already has an id that later queued work refers to.
+  // Finding it here means an earlier attempt landed and only its reply was lost.
+  if (isClientId(body.id)) {
+    const seen = await c.env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM item WHERE id = ? AND household_id = ?`)
+      .bind(body.id, session.householdId)
+      .first<ItemRow>();
+    if (seen) return c.json(toItem(seen));
+  }
+
   const name = body.name?.trim();
   if (!name) {
     return c.json({ error: "missing_name", message: "An item needs a name." }, 400);
@@ -164,6 +179,17 @@ items.post("/items", requireMember, async (c) => {
   if (!isValidPrice(body.defaultPrice)) {
     return c.json(
       { error: "invalid_price", message: "Price must be a whole number of poisha, or empty." },
+      400,
+    );
+  }
+
+  if (!isValidQty(body.defaultQty)) {
+    return c.json({ error: "invalid_qty", message: "Default quantity must be a positive number." }, 400);
+  }
+
+  if (!isValidInterval(body.restockIntervalDays)) {
+    return c.json(
+      { error: "invalid_interval", message: "Restock interval must be a whole number of days from 1 to 365." },
       400,
     );
   }
@@ -179,7 +205,7 @@ items.post("/items", requireMember, async (c) => {
     }
   }
 
-  const id = crypto.randomUUID();
+  const id = isClientId(body.id) ? body.id : crypto.randomUUID();
   const now = nowSeconds();
 
   try {
@@ -195,15 +221,13 @@ items.post("/items", requireMember, async (c) => {
         session.householdId,
         name,
         body.categoryId ?? null,
-        body.unit?.trim() || "pcs",
-        typeof body.defaultQty === "number" && Number.isFinite(body.defaultQty) ? body.defaultQty : 1,
+        body.unit?.trim() || unitFor(name),
+        body.defaultQty ?? 1,
         body.brand?.trim() || null,
         body.notes?.trim() || null,
         body.isStaple === false ? 0 : 1,
         body.defaultPrice ?? null,
-        Number.isInteger(body.restockIntervalDays) && body.restockIntervalDays! > 0
-          ? body.restockIntervalDays
-          : 7,
+        body.restockIntervalDays ?? 7,
         body.intervalLocked === true ? 1 : 0,
         // Guaranteed non-null: requireMember already rejected sessions with no profile.
         session.memberId,
@@ -268,12 +292,7 @@ items.patch("/items/:id", requireSession, async (c) => {
   if (!isValidQty(body.defaultQty)) {
     return c.json({ error: "invalid_qty", message: "Default quantity must be a positive number." }, 400);
   }
-  if (
-    body.restockIntervalDays !== undefined &&
-    (!Number.isInteger(body.restockIntervalDays) ||
-      body.restockIntervalDays < 1 ||
-      body.restockIntervalDays > 365)
-  ) {
+  if (!isValidInterval(body.restockIntervalDays)) {
     return c.json(
       { error: "invalid_interval", message: "Restock interval must be a whole number of days from 1 to 365." },
       400,

@@ -68,7 +68,7 @@ describe("items", () => {
     expect(item).toMatchObject({
       name: "Milk",
       categoryId,
-      unit: "pcs",
+      unit: "litre",
       defaultQty: 1,
       isStaple: true,
       restockIntervalDays: 7,

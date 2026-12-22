@@ -63,10 +63,11 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="setup-household" className="block text-xs font-medium text-text-secondary mb-1.5">
               Household Name
             </label>
             <input
+              id="setup-household"
               type="text"
               value={householdName}
               onChange={(e) => setHouseholdName(e.target.value)}
@@ -76,10 +77,11 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="setup-passcode" className="block text-xs font-medium text-text-secondary mb-1.5">
               Passcode
             </label>
             <input
+              id="setup-passcode"
               type="password"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
@@ -90,10 +92,11 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="setup-confirm" className="block text-xs font-medium text-text-secondary mb-1.5">
               Confirm Passcode
             </label>
             <input
+              id="setup-confirm"
               type="password"
               value={passcodeConfirm}
               onChange={(e) => setPasscodeConfirm(e.target.value)}
@@ -104,9 +107,9 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           </div>
 
           <div className="pt-2">
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <p className="block text-xs font-medium text-text-secondary mb-1.5">
               Who lives here?
-            </label>
+            </p>
             <div className="space-y-2">
               <input
                 type="text"
@@ -114,6 +117,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
                 onChange={(e) => setMember1(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-sunken border border-border text-text text-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-400/20 transition-all"
                 placeholder="Person 1"
+                aria-label="Person 1"
               />
               <input
                 type="text"
@@ -121,15 +125,17 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
                 onChange={(e) => setMember2(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-sunken border border-border text-text text-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-400/20 transition-all"
                 placeholder="Person 2 (optional)"
+                aria-label="Person 2, optional"
               />
             </div>
           </div>
 
           <div className="pt-2">
-            <label className="block text-xs font-medium text-text-secondary mb-1.5">
+            <label htmlFor="setup-owner" className="block text-xs font-medium text-text-secondary mb-1.5">
               Owner passcode <span className="text-text-tertiary font-normal">· optional</span>
             </label>
             <input
+              id="setup-owner"
               type="password"
               value={adminPasscode}
               onChange={(e) => setAdminPasscode(e.target.value)}
@@ -147,7 +153,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           </div>
 
           {error && (
-            <p className="text-sm text-danger bg-danger-bg rounded-lg px-3 py-2">{error}</p>
+            <p role="alert" className="text-sm text-danger bg-danger-bg rounded-lg px-3 py-2">{error}</p>
           )}
 
           <button

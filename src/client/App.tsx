@@ -37,17 +37,16 @@ interface SessionSnapshot {
   categories: Category[];
 }
 
-// Restore saved theme on load
-function applyStoredTheme() {
-  const stored = localStorage.getItem("pantry-theme");
-  if (stored === "dark" || stored === "light") {
-    document.documentElement.classList.add(stored);
-  }
-}
-
 export function App() {
-  const [state, setState] = useState<AppState>({ phase: "loading" });
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [state, setState] = useState<AppState>(() => {
+    // Opens straight from the last session, so a launch never waits on the
+    // network. boot() then confirms it, or sends this device to the login.
+    const last = readSnapshot<SessionSnapshot>("session")?.value;
+    return last ? { phase: "ready", ...last } : { phase: "loading" };
+  });
+  const [categories, setCategories] = useState<Category[]>(
+    () => readSnapshot<SessionSnapshot>("session")?.value.categories ?? [],
+  );
   const { route, navigate } = useRouter();
 
   const boot = useCallback(async () => {
@@ -84,15 +83,19 @@ export function App() {
       };
       writeSnapshot<SessionSnapshot>("session", { ...ready, categories: cats });
       setState({ phase: "ready", ...ready });
+      // After the first screen has had the connection to itself.
+      setTimeout(api.warmCache, 1500);
     } catch (err) {
-      // A failure with an HTTP status behind it is a real answer -- a dead
-      // session, a household that no longer exists -- and still means log in.
+      // A 4xx is a real answer -- a dead session, a household that no longer
+      // exists -- and still means log in. A 5xx says nothing about the session.
       //
       // A failure with no status means the request never left the phone, which
       // is the normal state in a shop. Sending someone to a login screen they
       // cannot complete would put the app out of reach at exactly the moment
       // they walked in to use it, so the last known session opens instead.
-      const snapshot = isOffline(err) ? readSnapshot<SessionSnapshot>("session") : null;
+      const snapshot = isOffline(err) || (err instanceof api.ApiRequestError && err.status >= 500)
+        ? readSnapshot<SessionSnapshot>("session")
+        : null;
       if (snapshot) {
         setCategories(snapshot.value.categories);
         setState({
@@ -109,7 +112,6 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    applyStoredTheme();
     boot();
   }, [boot]);
 
