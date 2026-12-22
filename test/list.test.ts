@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 
 const json = (path: string, body: unknown, cookie?: string, method = "POST") =>
   SELF.fetch(`https://pantry.test${path}`, {
@@ -24,12 +25,10 @@ let itemId: string; // "Milk"
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Our Kitchen",
-    passcode: "rice2026",
     memberNames: ["Sam", "Riley"],
   });
 
-  const login = await json("/api/login", { passcode: "rice2026" });
-  const loginCookie = cookieFrom(login);
+  const loginCookie = "";
   const session = await get("/api/session", loginCookie);
   const { members } = await session.json<{ members: Array<{ id: string }> }>();
   const profile = await json("/api/profile", { memberId: members[0]!.id }, loginCookie);
@@ -41,7 +40,7 @@ beforeAll(async () => {
 
 describe("shop list", () => {
   it("requires a session to read the list", async () => {
-    expect((await get("/api/list")).status).toBe(401);
+    expect((await signedOut("/api/list")).status).toBe(401);
   });
 
   it("adds a known item to the list", async () => {

@@ -33,6 +33,7 @@ function options(body?: unknown): RequestInit {
   return {
     method: "GET",
     credentials: "same-origin",
+    redirect: "manual",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   };
@@ -89,12 +90,26 @@ export const setWriter = (writer: Writer) => {
   write = writer;
 };
 
+/**
+ * An expired sign-in comes back as a redirect to Cloudflare's login page. Followed
+ * from a fetch it fails exactly like having no signal, so the app would say
+ * "offline" for ever. Not followed, it can be told apart.
+ */
+function signedOut(res: Response): boolean {
+  const out = res.type === "opaqueredirect" || res.status === 401;
+  // App shows the sign-in screen, whichever request found out.
+  if (out) window.dispatchEvent(new Event("pantry:signed-out"));
+  return out;
+}
+const SIGNED_OUT: ApiError = { error: "unauthenticated", message: "Sign in again." };
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...options(body),
     method,
     signal: method === "GET" ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
   });
+  if (signedOut(res)) throw new ApiRequestError(401, SIGNED_OUT);
   const data = await res.json();
   if (!res.ok) throw new ApiRequestError(res.status, data as ApiError);
   return data as T;
@@ -137,6 +152,8 @@ export async function rawRequest(
     return { status: null, body: null };
   }
 
+  if (signedOut(res)) return { status: 401, body: SIGNED_OUT };
+
   // A 204, or an error page from something in front of the Worker, is not JSON.
   // The status is what the queue acts on, so a missing body is not a failure.
   let parsed: unknown = null;
@@ -164,32 +181,23 @@ export interface SessionResponse {
 
 export const getSession = () => request<SessionResponse>("GET", "/session");
 
-export const setup = (
-  householdName: string,
-  passcode: string,
-  memberNames: string[],
-  adminPasscode?: string,
-) =>
-  request<{ ok: true; householdId: string }>("POST", "/setup", {
-    householdName,
-    passcode,
-    memberNames,
-    adminPasscode,
-  });
+export const setup = (householdName: string, memberNames: string[]) =>
+  request<{ ok: true; householdId: string }>("POST", "/setup", { householdName, memberNames });
 
-export const login = (passcode: string) =>
-  request<{ ok: true }>("POST", "/login", { passcode });
+/** Leaves the app for the sign-in page, which brings them back. */
+export const signIn = () => window.location.assign("/api/login");
 
-/** `adminPasscode` is required only for profiles that have one set. */
-export const pickProfile = (memberId: string, adminPasscode?: string) =>
-  request<{ ok: true }>("POST", "/profile", { memberId, adminPasscode });
+/** Ends the Cloudflare sign-in as well; without that, signing back in would ask for nothing. */
+export const signOut = () =>
+  window.location.assign(
+    `/cdn-cgi/access/logout?returnTo=${encodeURIComponent(window.location.origin)}`,
+  );
 
-/** Sets, changes, or (with an empty passcode) removes the caller's profile lock. */
-export const setProfilePasscode = (passcode: string | null, currentPasscode?: string) =>
-  request<{ ok: true; hasAdminPasscode: boolean }>("POST", "/profile/passcode", {
-    passcode,
-    currentPasscode,
-  });
+export const pickProfile = (memberId: string) =>
+  request<{ ok: true }>("POST", "/profile", { memberId });
+
+/** Clears which profile this device picked. */
+export const forgetProfile = () => request<{ ok: true }>("POST", "/logout");
 
 export const getInsights = () => read<InsightsResponse>("/insights").then((r) => r.value);
 

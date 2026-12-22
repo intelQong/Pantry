@@ -42,11 +42,10 @@ async function stage(name: string) {
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Our Kitchen",
-    passcode: "rice2026",
     memberNames: ["Sam", "Riley"],
   });
 
-  const loginCookie = cookieFrom(await json("/api/login", { passcode: "rice2026" }));
+  const loginCookie = "";
   const session = await get("/api/session", loginCookie);
   const { members } = await session.json<{ members: Array<{ id: string }> }>();
   memberCookie = cookieFrom(await json("/api/profile", { memberId: members[0]!.id }, loginCookie));

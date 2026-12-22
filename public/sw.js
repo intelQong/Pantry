@@ -87,7 +87,8 @@ self.addEventListener("fetch", (event) => {
   // The API is never cached here. A stale list served silently from a cache is
   // worse than a failed request the app can see and handle: the app falls back
   // to its own snapshot and can then say the data is stale.
-  if (url.pathname.startsWith("/api/")) return;
+  // /cdn-cgi/ is Cloudflare's sign-in, which has to reach the network.
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/cdn-cgi/")) return;
 
   // Navigations: network first, so a running deploy is picked up immediately,
   // falling back to the cached shell. Mirrors the SPA fallback that

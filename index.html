@@ -16,7 +16,8 @@
       } catch (e) {}
     </script>
     <title>Pantry</title>
-    <link rel="manifest" href="/manifest.json" />
+    <!-- Without credentials the browser asks for this signed out, and Access refuses. -->
+    <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>

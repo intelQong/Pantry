@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 
 const json = (path: string, body: unknown, cookie?: string) =>
   SELF.fetch(`https://pantry.test${path}`, {
@@ -20,12 +21,10 @@ let memberId: string;
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Our Kitchen",
-    passcode: "rice2026",
     memberNames: ["Sam", "Riley"],
   });
 
-  const login = await json("/api/login", { passcode: "rice2026" });
-  sessionOnlyCookie = cookieFrom(login);
+  sessionOnlyCookie = "";
 
   const session = await get("/api/session", sessionOnlyCookie);
   const { members } = await session.json<{ members: Array<{ id: string }> }>();
@@ -60,7 +59,7 @@ describe("POST /api/push/subscribe", () => {
   });
 
   it("refuses an unauthenticated request", async () => {
-    expect((await json("/api/push/subscribe", SUB)).status).toBe(401);
+    expect((await signedOut("/api/push/subscribe", { method: "POST", body: JSON.stringify(SUB) })).status).toBe(401);
   });
 
   it("rejects a subscription missing endpoint or keys", async () => {

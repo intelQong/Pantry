@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 import type { InsightsResponse } from "../src/shared/types";
 
 const post = (path: string, body: unknown, cookie?: string) =>
@@ -43,10 +44,9 @@ async function addPurchase(itemId: string, daysAgo: number, qty: number, price: 
 beforeAll(async () => {
   await post("/api/setup", {
     householdName: "Numbers",
-    passcode: "goodenough",
     memberNames: ["Buyer"],
   });
-  const login = cookieFrom(await post("/api/login", { passcode: "goodenough" }));
+  const login = "";
   const session = await (await get("/api/session", login)).json<{
     householdId?: string;
     members: Array<{ id: string }>;
@@ -75,7 +75,7 @@ describe("insights with no purchases", () => {
   });
 
   it("requires a session", async () => {
-    expect((await get("/api/insights")).status).toBe(401);
+    expect((await signedOut("/api/insights")).status).toBe(401);
   });
 });
 

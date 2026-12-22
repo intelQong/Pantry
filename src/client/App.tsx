@@ -120,6 +120,20 @@ export function App() {
     boot();
   }, [boot]);
 
+  // A sign-in can run out while the app is open. Unsent work stays in the outbox.
+  useEffect(() => {
+    const out = () => {
+      clearSnapshots();
+      setState((s) => ({
+        phase: "login",
+        householdName: "householdName" in s ? s.householdName : "Home",
+        members: [],
+      }));
+    };
+    window.addEventListener("pantry:signed-out", out);
+    return () => window.removeEventListener("pantry:signed-out", out);
+  }, []);
+
   return (
     <ToastProvider>
       <ConfirmProvider>
@@ -132,7 +146,7 @@ export function App() {
       {state.phase === "setup" && <SetupScreen onDone={boot} />}
 
       {state.phase === "login" && (
-        <LoginScreen householdName={state.householdName} onDone={boot} />
+        <LoginScreen householdName={state.householdName} />
       )}
 
       {state.phase === "pick_profile" && (

@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 import {
-  hashPasscode,
-  verifyPasscode,
   signSession,
   verifySession,
   sessionExpiry,
@@ -23,39 +22,6 @@ describe("base64url", () => {
     // Length 1 forces two '=' of padding in standard base64.
     const encoded = b64urlEncode(new Uint8Array([255]));
     expect(encoded).not.toMatch(/[+/=]/);
-  });
-});
-
-describe("passcode hashing", () => {
-  it("accepts the correct passcode", async () => {
-    const stored = await hashPasscode("open-sesame");
-    expect(await verifyPasscode("open-sesame", stored)).toBe(true);
-  });
-
-  it("rejects a wrong passcode", async () => {
-    const stored = await hashPasscode("open-sesame");
-    expect(await verifyPasscode("open-sesamf", stored)).toBe(false);
-  });
-
-  it("salts, so the same passcode hashes differently each time", async () => {
-    expect(await hashPasscode("same")).not.toBe(await hashPasscode("same"));
-  });
-
-  // Regression: this was set to 210_000 on OWASP's advice, which the local
-  // workerd accepts silently but production rejects with
-  // "NotSupportedError: iteration counts above 100000 are not supported".
-  // Every signup and login 500'd in production while all tests stayed green,
-  // so the ceiling has to be asserted explicitly rather than exercised.
-  it("stays within the Workers PBKDF2 iteration ceiling of 100k", async () => {
-    const iterations = Number((await hashPasscode("x")).split("$")[1]);
-    expect(iterations).toBeGreaterThan(0);
-    expect(iterations).toBeLessThanOrEqual(100_000);
-  });
-
-  it("rejects malformed stored hashes instead of throwing", async () => {
-    for (const bad of ["", "nonsense", "pbkdf2$abc$x$y", "sha1$1$x$y", "pbkdf2$1$x"]) {
-      expect(await verifyPasscode("whatever", bad)).toBe(false);
-    }
   });
 });
 
@@ -123,14 +89,13 @@ const cookieFrom = (res: Response): string => {
 };
 
 describe("auth flow", () => {
-  it("walks setup -> login -> pick profile", async () => {
+  it("walks setup -> pick profile", async () => {
     // Fresh install: the client is told to show the setup screen.
     let res = await SELF.fetch("https://pantry.test/api/session");
     expect(await res.json()).toMatchObject({ needsSetup: true, authenticated: false });
 
     res = await json("/api/setup", {
       householdName: "Our Kitchen",
-      passcode: "rice2026",
       memberNames: ["Sam", "Riley"],
     });
     expect(res.status).toBe(201);
@@ -148,32 +113,21 @@ describe("auth flow", () => {
     // Setup is one-shot.
     res = await json("/api/setup", {
       householdName: "Hijack",
-      passcode: "aaaa",
       memberNames: ["Someone"],
     });
     expect(res.status).toBe(409);
 
-    // Wrong passcode gets nothing.
-    res = await json("/api/login", { passcode: "wrong" });
-    expect(res.status).toBe(401);
-    expect(res.headers.get("Set-Cookie")).toBeNull();
-
-    // Right passcode issues a cookie with no member chosen yet.
-    res = await json("/api/login", { passcode: "rice2026" });
-    expect(res.status).toBe(200);
-    const cookie = cookieFrom(res);
-    expect(cookie).toMatch(/^pantry_session=/);
-    expect(res.headers.get("Set-Cookie")).toContain("HttpOnly");
-
-    res = await SELF.fetch("https://pantry.test/api/session", { headers: { Cookie: cookie } });
+    // Signed in, with nobody chosen yet.
+    res = await SELF.fetch("https://pantry.test/api/session");
     const session = await res.json<{ memberId: string | null; members: Array<{ id: string }> }>();
     expect(session.memberId).toBeNull();
     expect(session.members).toHaveLength(2);
 
     // Picking a profile re-signs the cookie with the member attached.
     const memberId = session.members[0]!.id;
-    res = await json("/api/profile", { memberId }, cookie);
+    res = await json("/api/profile", { memberId });
     expect(res.status).toBe(200);
+    expect(res.headers.get("Set-Cookie")).toContain("HttpOnly");
 
     res = await SELF.fetch("https://pantry.test/api/session", {
       headers: { Cookie: cookieFrom(res) },
@@ -182,13 +136,12 @@ describe("auth flow", () => {
   });
 
   it("refuses a profile that belongs to no household member", async () => {
-    const login = await json("/api/login", { passcode: "rice2026" });
-    const res = await json("/api/profile", { memberId: "made-up" }, cookieFrom(login));
+    const res = await json("/api/profile", { memberId: "made-up" });
     expect(res.status).toBe(404);
   });
 
   it("refuses to pick a profile without a session", async () => {
-    expect((await json("/api/profile", { memberId: "anything" })).status).toBe(401);
+    expect((await signedOut("/api/profile", { method: "POST", body: "{}" })).status).toBe(401);
   });
 
   it("clears the cookie on logout", async () => {

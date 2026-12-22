@@ -74,7 +74,7 @@ test push.
 
 ## 5. First run
 
-Open the URL, complete setup (household name, passcode, both member names). Setup is
+Open the URL, complete setup (household name, both member names). Setup is
 one-shot and refuses to run twice.
 
 ## 6. Install on both phones — required for notifications

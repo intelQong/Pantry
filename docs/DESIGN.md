@@ -17,7 +17,7 @@ recording, and customizable throughout.
 | Notifications | **Web Push only** | User chose it over Telegram/email. Both phones install the PWA to the Home Screen once — required on iOS 16.4+. |
 | Restock logic | **Interval + auto-learn** | Seeded by a rough guess, corrected from real purchase history. Gets better the longer it's used, with no maintenance. |
 | Hosting | **Cloudflare Workers + D1** | Free tier covers two users many times over, HTTPS out of the box (push needs it), Cron Triggers for the sweep, no server to maintain. |
-| Sign-in | **Shared household passcode + profile pick** | Magic-link was the user's first choice, but Cloudflare (and every other sender) requires an owned domain to send email. User has no domain, so they chose the passcode. |
+| Sign-in | **Cloudflare Access with passkeys, then profile pick** | Replaced a shared household passcode in December 2026. The allowed emails live on the "Pantry" application in Zero Trust, not in this repo. Access sessions last at most a month. |
 | Customization | All four areas | Per-item settings, per-person notification rules, custom categories/aisle order, theme & appearance. |
 | Currency | `BDT` default, changeable | Stored as integer minor units (poisha). |
 

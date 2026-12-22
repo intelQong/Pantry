@@ -195,7 +195,8 @@ src/
     activity.ts      Notifications for list adds and purchases
     push.ts          Web Push delivery and dead-subscription pruning
     audit.ts         Audit-log writer
-    auth.ts          Passcode hashing and signed sessions
+    access.ts        Checks the Cloudflare Access token
+    auth.ts          Signed cookie for the picked profile
     routes/          auth, items, list, purchases, insights, push, audit
   client/
     screens/         Today, Shopping List, Shop Mode, Inventory, Stats, History, Bills, Settings
@@ -221,9 +222,9 @@ any action that is attributed to a person requires.
 |---|---|---|
 | `GET` | `/session` | — |
 | `POST` | `/setup` | — (first run only) |
-| `POST` | `/login` · `/logout` | — |
+| `GET` | `/login` (returns to the app once signed in) | — |
+| `POST` | `/logout` | — |
 | `POST` | `/profile` | session |
-| `POST` | `/profile/passcode` | member |
 | `GET` | `/items` · `/categories` | session |
 | `GET` | `/today` | member |
 | `POST` | `/items` | member |
@@ -247,9 +248,9 @@ any action that is attributed to a person requires.
 
 ## Security
 
-- There are no user accounts. A household shares one passcode, hashed with PBKDF2-SHA256
-  at 100,000 iterations (the most Cloudflare Workers allows) with a random salt. The
-  household owner's profile can carry a second passcode of its own.
+- Cloudflare Access decides who gets in, with a passkey. The Worker checks Access's
+  signature again on every request and refuses anything without it. Once in, either
+  person can pick either profile.
 - Sessions are HMAC-signed, `HttpOnly` cookies.
 - Every query is scoped to the household and uses bound parameters.
 - Secrets are never committed: `.dev.vars` is git-ignored, and production secrets live in

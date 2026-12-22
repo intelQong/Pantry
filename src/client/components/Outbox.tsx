@@ -156,7 +156,7 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
       }
 
       if (summary.needsLogin) {
-        toast("Log in again to sync. Your changes are saved on this phone.", "error");
+        toast("Sign in again to sync. Your changes are saved on this phone.", "error");
       } else if (summary.dropped.length > 0) {
         toast(summary.dropped[0]!.reason, "error");
       } else if (summary.synced > 0 && summary.already > 0) {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { SELF, env } from "cloudflare:test";
+import { signedOut } from "./signed-out";
 import type { AuditLogEntry } from "../src/shared/types";
 
 const json = (path: string, body: unknown, cookie?: string, method = "POST") =>
@@ -31,12 +32,10 @@ let memberName: string;
 beforeAll(async () => {
   await json("/api/setup", {
     householdName: "Audit Test Household",
-    passcode: "auditpass123",
     memberNames: ["Alice", "Bob"],
   });
 
-  const login = await json("/api/login", { passcode: "auditpass123" });
-  const sessionCookie = cookieFrom(login);
+  const sessionCookie = "";
 
   const session = await get("/api/session", sessionCookie);
   const { members } = await session.json<{ members: Array<{ id: string; name: string }> }>();
@@ -48,7 +47,7 @@ beforeAll(async () => {
 
 describe("audit log", () => {
   it("requires session to access audit log", async () => {
-    const res = await get("/api/audit-log");
+    const res = await signedOut("/api/audit-log");
     expect(res.status).toBe(401);
   });
 

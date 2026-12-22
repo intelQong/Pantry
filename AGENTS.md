@@ -62,7 +62,8 @@ src/shared/types.ts        Types shared by Worker and client. No runtime imports
 src/worker/
   index.ts                 Hono app assembly + fetch/scheduled handlers
   env.ts                   Env bindings, nowSeconds(), isSecureRequest()
-  auth.ts                  PBKDF2 passcode hashing, HMAC session tokens
+  access.ts                Checks the Cloudflare Access token on every API request
+  auth.ts                  HMAC cookie remembering the picked profile
   middleware.ts            loadSession / requireSession / requireMember
   restock.ts               The engine: status, median learning, timezone helpers
   push.ts                  Web Push delivery + dead-subscription pruning
@@ -163,7 +164,7 @@ stub `globalThis.fetch`.
 - **PBKDF2 is capped at 100,000 iterations on Workers.** Exceeding it throws
   `NotSupportedError` at runtime — but the local workerd used by vitest does *not*
   enforce the cap. Setting 210k passed all 103 tests and then 500'd on every signup and
-  login in production. Asserted now by a test in `test/auth.test.ts`. Treat any Web
+  login in production. (Passcodes are gone since; the lesson is not.) Treat any Web
   Crypto limit as untested-by-default and verify against a real deploy.
 - **`worker-configuration.d.ts` is gitignored and generated.** Run `npx wrangler types`
   after changing bindings, or typecheck fails on missing `D1Database`/`ExecutionContext`.

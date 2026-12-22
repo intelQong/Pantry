@@ -21,8 +21,8 @@ let otherMemberCookie: string;
 let otherMemberId: string;
 
 beforeAll(async () => {
-  await json("/api/setup", { householdName: "Same Rules", passcode: "samerules", memberNames: ["A", "B"] });
-  sessionCookie = cookieFrom(await json("/api/login", { passcode: "samerules" }));
+  await json("/api/setup", { householdName: "Same Rules", memberNames: ["A", "B"] });
+  sessionCookie = "";
   const { members } = await (await get("/api/session", sessionCookie)).json<{ members: Array<{ id: string }> }>();
   memberCookie = cookieFrom(await json("/api/profile", { memberId: members[0]!.id }, sessionCookie));
   otherMemberId = members[1]!.id;
