@@ -85,7 +85,7 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
  */
 async function send(op: OutboxOp): Promise<SendResult> {
   const { method, path, body } = describeRequest(op);
-  const res = await api.rawRequest(method, path, body);
+  const res = await api.rawRequest(method, path, body, op.memberId);
 
   return {
     status: res.status,
@@ -180,7 +180,7 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
   useEffect(() => {
     api.setWriter(async (method, path, body) => {
       if (queueRef.current.length === 0 && navigator.onLine) {
-        const { status, body: reply } = await api.rawRequest(method, path, body);
+        const { status, body: reply } = await api.rawRequest(method, path, body, memberId);
         if (status !== null) {
           // Deleting what is already gone is what was asked for.
           if (status < 300 || (status === 404 && method === "DELETE")) return;
@@ -198,7 +198,7 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
       });
       if (navigator.onLine) sync();
     });
-  }, [push, sync]);
+  }, [push, sync, memberId]);
 
   // Background Sync would be the textbook answer here and is deliberately not
   // used: it is Chrome-only and absent on iOS Safari, so half this household

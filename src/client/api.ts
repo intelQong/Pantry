@@ -114,12 +114,20 @@ export interface RawResult {
  * it and try again later. A thrown error flattens that distinction at exactly
  * the moment it matters, so the queue sends through this instead.
  */
-export async function rawRequest(method: string, path: string, body?: unknown): Promise<RawResult> {
+export async function rawRequest(
+  method: string,
+  path: string,
+  body?: unknown,
+  /** Who this is for; the server refuses it if someone else is signed in. */
+  memberId?: string,
+): Promise<RawResult> {
   let res: Response;
   try {
     // Safe to give up on a write: everything sent this way can be repeated.
+    const init = options(body);
     res = await fetch(`/api${path}`, {
-      ...options(body),
+      ...init,
+      headers: { ...init.headers, ...(memberId ? { "X-Member": memberId } : {}) },
       method,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

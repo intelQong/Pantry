@@ -276,3 +276,26 @@ describe("replaying creates made offline", () => {
     expect(rows).toHaveLength(1);
   });
 });
+
+describe("a write sent under the wrong profile", () => {
+  const send = (member: string, clientId: string) =>
+    SELF.fetch("https://pantry.test/api/list", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: memberCookie, "X-Member": member },
+      body: JSON.stringify({ customName: "Whose Is This", clientId }),
+    });
+
+  it("is refused with a status the outbox keeps, and accepted from the right one", async () => {
+    const { memberId, members } = await (await get("/api/session", memberCookie)).json<{
+      memberId: string;
+      members: Array<{ id: string }>;
+    }>();
+    const other = members.find((m) => m.id !== memberId)!.id;
+
+    expect((await send(other, "wrong-member")).status).toBe(403);
+    const list = await (await get("/api/list", memberCookie)).json<Array<{ displayName: string }>>();
+    expect(list.map((e) => e.displayName)).not.toContain("Whose Is This");
+
+    expect((await send(memberId, "right-member")).status).toBe(201);
+  });
+});

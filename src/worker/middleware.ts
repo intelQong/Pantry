@@ -14,6 +14,14 @@ export const loadSession = createMiddleware<AppEnv>(async (c, next) => {
     // which is exactly what `requireSession` and /session check for.
     if (payload) c.set("session", payload);
   }
+
+  // The app says who it believes is acting. Just after a profile switch, or with
+  // a second tab open, that can differ from the cookie, and the write would be
+  // credited to the wrong person. 403 because the outbox holds on to those.
+  const expected = c.req.header("X-Member");
+  if (expected && c.get("session") && c.get("session").memberId !== expected) {
+    return c.json({ error: "wrong_member", message: "The profile was just switched. Try again." }, 403);
+  }
   await next();
 });
 
