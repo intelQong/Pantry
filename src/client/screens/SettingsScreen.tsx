@@ -258,7 +258,7 @@ export function SettingsScreen({
 
         <div className="pt-2 space-y-1">
           <MadeBy />
-          <p className="text-center text-xs text-text-tertiary">Pantry v0.1.0</p>
+          <p className="text-center text-xs text-text-tertiary">Pantry v{__APP_VERSION__}</p>
         </div>
       </div>
 
