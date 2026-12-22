@@ -113,11 +113,11 @@ describe("answering it", () => {
     const [late, normal] = [await add("Rice"), await add("Milk")];
 
     const op: OutboxOp = {
-      kind: "buy", id: "b", createdAt: shop + 2 * DAY, attempts: 0, entryId: late,
+      kind: "buy", id: "0b9f3c52-6c0e-4d0a-9a55-1f2e3d4c5b6a", createdAt: shop + 2 * DAY, attempts: 0, entryId: late,
       qty: null, priceTotal: null, purchasedAt: shop, autoAdded: true,
     };
     const req = describeRequest(op);
-    expect(req.body).toEqual({ priceTotal: null, purchasedAt: shop, autoAdded: true });
+    expect(req.body).toEqual({ purchaseId: op.id, priceTotal: null, purchasedAt: shop, autoAdded: true });
     await api(req.path, req.body);
     await api(req.path, req.body);
     await api(`/list/${normal}/bought`, { priceTotal: null });

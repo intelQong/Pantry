@@ -202,6 +202,7 @@ export function describeRequest(op: OutboxOp): QueuedRequest {
       method: "POST",
       path: `/list/${op.entryId}/bought`,
       body: {
+        purchaseId: op.id,
         // Only send a quantity when one was chosen; otherwise the server falls
         // back to the entry's own qty and then to the item default.
         ...(op.qty !== null ? { qty: op.qty } : {}),

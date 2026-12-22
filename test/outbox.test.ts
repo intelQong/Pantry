@@ -233,7 +233,7 @@ describe("what each operation asks the server for", () => {
     });
 
     expect(req.path).toBe("/list/entry-3/bought");
-    expect(req.body).toEqual({ qty: 2, priceTotal: 25000, purchasedAt: 1_699_000_000 });
+    expect(req.body).toEqual({ purchaseId: "op-2", qty: 2, priceTotal: 25000, purchasedAt: 1_699_000_000 });
   });
 
   it("omits qty from a buy when none was chosen, so the server's default stands", () => {

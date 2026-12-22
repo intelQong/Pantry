@@ -105,7 +105,7 @@ test/                      One file per area; each gets an isolated D1
 3. **Buying must stay idempotent.** In `POST /list/:id/bought`, every write is guarded
    by `EXISTS (... status = 'pending')` and the status flip is ordered **last**, so the
    guards still see `pending` inside D1's batch transaction. This is not stylistic:
-   before it existed, a double-tap in Shop Mode or a retry on flaky shop wifi wrote two
+   before it existed, a double-tap on the list or a retry on flaky shop wifi wrote two
    purchase rows, which silently corrupts both the learned interval and the spend
    totals — and nothing downstream can distinguish that from genuinely buying rice
    twice. See the three regression tests in `test/list.test.ts`.

@@ -274,7 +274,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
 
           {!data.hasData || (detailedPeriods.length === 0 && data.totalSpend === 0) ? (
             <p className="text-sm text-text-secondary">
-              Nothing recorded yet. Tick an item off in Shop Mode and add what you paid —
+              Nothing recorded yet. Tick an item off on the list and add what you paid —
               that's what fills this in.
             </p>
           ) : data.totalSpend === 0 ? (

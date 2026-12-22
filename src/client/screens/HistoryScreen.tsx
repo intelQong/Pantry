@@ -72,7 +72,7 @@ export function HistoryScreen({
         <EmptyState
           icon="clock"
           title="No shops recorded yet"
-          subtitle="Tick things off in Shop Mode and every trip shows up here, by date."
+          subtitle="Tick things off your list and every trip shows up here, by date."
         />
       </div>
     );

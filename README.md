@@ -89,9 +89,9 @@ timezone and outside their own quiet hours.
 Anyone can add to it. Everyone else is told when something is added or bought, and a
 whole shop is rolled into one running notification.
 
-#### 🏬 Shop Mode
-A full-screen store view in aisle order, with large tap targets, an optional price per
-item and a running total. The screen stays awake.
+#### ✅ Tick as you shop
+The list is in aisle order with large tick circles. Add a price to anything you tick, tap
+again to undo, and log the trip's total at the end. The screen stays awake while you shop.
 
 </td>
 <td width="50%" valign="top">
@@ -408,7 +408,7 @@ pantry/
 │   │   ├── auth.ts        Signed cookie for the picked profile
 │   │   └── routes/        auth, items, list, purchases, insights, push, audit
 │   └── client/
-│       ├── screens/       Today, Shopping List, Shop Mode, Inventory, Stats, History, Bills, Settings
+│       ├── screens/       Today, Shopping list, Inventory, Stats, History, Bills, Settings
 │       ├── components/    Sheets, tab bar, jars, offline outbox, banners
 │       └── lib/           Money, offline queue and cache, date grouping, formatting
 ├── test/                  One file per area, each against an isolated D1

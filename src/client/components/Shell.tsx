@@ -16,11 +16,6 @@ export function Shell({
     [navigate],
   );
 
-  // Shop mode is full-screen, no shell chrome
-  if (route.page === "shop") {
-    return <>{children}</>;
-  }
-
   return (
     <div className="flex flex-col min-h-dvh bg-surface">
       {/* The notch and the tab bar are cleared here, once, so no screen can

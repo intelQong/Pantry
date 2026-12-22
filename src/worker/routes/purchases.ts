@@ -135,6 +135,8 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
     note?: string | null;
     purchasedAt?: number;
     autoAdded?: boolean;
+    /** Made by the phone, so the buy can be priced or undone before it has synced. */
+    purchaseId?: string;
   }>();
   if (!isValidPriceTotal(body.priceTotal)) {
     return c.json(
@@ -203,7 +205,7 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
       .first<{ unit: string; default_qty: number }>();
 
     if (item) {
-      purchaseId = crypto.randomUUID();
+      purchaseId = isClientId(body.purchaseId) ? body.purchaseId : crypto.randomUUID();
       const qty = body.qty ?? entry.qty ?? item.default_qty;
       statements.push(
         c.env.DB.prepare(

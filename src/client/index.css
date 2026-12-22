@@ -130,7 +130,7 @@
 @keyframes spin       { to { transform: rotate(360deg); } }
 /* Opacity only, on purpose. A transform on <main>, even mid-animation, makes it
    the containing block for every position:fixed thing inside a screen -- the
-   Shop Mode button, sheets -- and they would jump for the length of it. iOS
+   Done shopping button, sheets -- and they would jump for the length of it. iOS
    doesn't slide between tabs either. */
 @keyframes screen-in  { from { opacity: 0; } }
 @keyframes row-in     { from { opacity: 0; transform: translateY(0.3rem); } }
@@ -301,28 +301,9 @@ body { margin: 0; min-height: 100dvh; overscroll-behavior: none; }
    below it must not clear the notch a second time. */
 body:has(.sync-banner) .safe-top:not(.sync-banner) { padding-top: 0; }
 
-/* A sticky header of a full-screen page sticks below the banner, not under it. */
-.below-banner { top: 0; }
-body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-top, 0px)); }
-
 /* ------------------------------------------------------------------ */
 /* Components                                                          */
 /* ------------------------------------------------------------------ */
-
-/* A sticky header: the iOS bar material, translucent over scrolling content.
-   The colour carries an alpha, so it cannot come from a token and is
-   restated for each theme path. */
-.glass {
-  background: rgb(249 249 249 / 0.94);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) .glass { background: rgb(22 22 22 / 0.9); }
-}
-
-.dark .glass { background: rgb(22 22 22 / 0.9); }
 
 .font-display {
   font-family: var(--font-display);

@@ -394,3 +394,27 @@ describe("duplicates cannot reach the list", () => {
     await expect(insert("Foil")).resolves.toBeDefined();
   });
 });
+
+describe("ticking off on the list", () => {
+  it("uses the phone's id for the purchase, so it can be priced or undone before it syncs", async () => {
+    const entry = await (await json("/api/list", { customName: "Undo Me" }, memberCookie)).json<{ id: string }>();
+    const purchaseId = crypto.randomUUID();
+    const bought = await json(`/api/list/${entry.id}/bought`, { purchaseId }, memberCookie);
+    expect(await bought.json()).toMatchObject({ purchaseId, alreadyResolved: false });
+
+    await json("/api/purchases", { updates: [{ id: purchaseId, priceTotal: 4500 }] }, memberCookie, "PATCH");
+    const price = () => env.DB.prepare("SELECT price_total AS p FROM purchase WHERE id = ?").bind(purchaseId).first<{ p: number }>();
+    expect((await price())?.p).toBe(4500);
+
+    expect((await json(`/api/purchases/${purchaseId}`, {}, memberCookie, "DELETE")).status).toBe(200);
+    expect(await price()).toBeNull();
+    const again = await json("/api/list", { customName: "Undo Me" }, memberCookie);
+    expect(await again.json()).toMatchObject({ displayName: "Undo Me", status: "pending" });
+  });
+
+  it("ignores an id that is not a UUID", async () => {
+    const entry = await (await json("/api/list", { customName: "Bad Id" }, memberCookie)).json<{ id: string }>();
+    const res = await json(`/api/list/${entry.id}/bought`, { purchaseId: "nope" }, memberCookie);
+    expect((await res.json<{ purchaseId: string }>()).purchaseId).not.toBe("nope");
+  });
+});
