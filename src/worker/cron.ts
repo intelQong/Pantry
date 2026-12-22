@@ -25,6 +25,10 @@ interface CandidateItemRow extends RestockItemInput {
   name: string;
 }
 
+/** Days until the next reminder day after today; 7 when today is the only one. */
+const daysToNextReminder = (notifyDays: number[], today: number): number =>
+  Math.min(...notifyDays.map((d) => ((d - today + 6) % 7) + 1));
+
 export async function runDigestSweep(env: Env, nowSecondsValue: number): Promise<void> {
   const members = await env.DB.prepare(
     `SELECT m.id AS member_id, m.household_id, s.notify_days, s.notify_hour,
@@ -58,8 +62,13 @@ export async function runDigestSweep(env: Env, nowSecondsValue: number): Promise
       .bind(member.household_id)
       .all<CandidateItemRow>();
 
+    // Look ahead at least as far as the next reminder. With reminders only on
+    // Saturday and a two-day lead, something due on Tuesday would otherwise go
+    // unmentioned until four days after it was due.
+    const leadDays = Math.max(member.lead_days, daysToNextReminder(notifyDays, isoWeekday));
+
     const due = candidates.results
-      .map((row) => ({ name: row.name, status: computeStatus(row, member.lead_days, nowSecondsValue).status }))
+      .map((row) => ({ name: row.name, status: computeStatus(row, leadDays, nowSecondsValue).status }))
       .filter((row) => row.status !== "ok")
       .sort(byUrgency);
 

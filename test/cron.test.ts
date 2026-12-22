@@ -179,6 +179,24 @@ describe("runDigestSweep", () => {
     expect(await logCount(dhakaMember)).toBe(1);
   });
 
+  it("mentions what falls due before the next reminder, not just within the lead time", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 201 })));
+    // Reminders on Saturday only, unless a case says otherwise.
+    const cases: [string, number, string, number][] = [
+      ["due Tuesday", 3, "6", 1],
+      ["due the next Friday afternoon", 6.2, "6", 1],
+      ["due after the next reminder", 8.5, "6", 0],
+      ["due Tuesday, but there is a reminder on Sunday", 3, "6,7", 0],
+    ];
+    for (const [name, dueIn, notifyDays, expected] of cases) {
+      const householdId = await seedHousehold();
+      const memberId = await seedMember(householdId, { notifyDays });
+      await seedStapleItem(householdId, "Milk", { intervalDays: 14, lastPurchasedAt: SAT_0900_UTC - (14 - dueIn) * DAY });
+      await runDigestSweep(env as unknown as Env, SAT_0900_UTC);
+      expect(await logCount(memberId), name).toBe(expected);
+    }
+  });
+
   it("dedupes: a second sweep the same local day sends nothing more", async () => {
     const fetchSpy = vi.fn(async () => new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchSpy);
