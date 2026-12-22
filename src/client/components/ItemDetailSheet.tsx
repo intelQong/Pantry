@@ -359,6 +359,7 @@ export function ItemDetailSheet({
                   <div key={p.id} className="flex items-center justify-between py-1.5 text-sm">
                     <span className="text-text-secondary">
                       {formatWhen(p.purchasedAt)}
+                      {p.autoAdded && <span className="block text-xs text-text-tertiary">Automatically added</span>}
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-text-tertiary">

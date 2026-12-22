@@ -22,6 +22,7 @@ export function LogSpendSheet({
   items,
   defaultDate,
   existingPurchases = [],
+  onShoppingTrip,
 }: {
   open: boolean;
   onClose: () => void;
@@ -29,6 +30,8 @@ export function LogSpendSheet({
   items: ItemWithStatus[];
   defaultDate?: string;
   existingPurchases?: PurchaseWithItem[];
+  /** Hands over to ticking the list off, keeping the day and amount typed so far. */
+  onShoppingTrip: (day: string, total: number | null) => void;
 }) {
   const today = useMemo(() => epochSecondsToDateInput(Date.now() / 1000), []);
   const yesterday = useMemo(
@@ -310,6 +313,16 @@ export function LogSpendSheet({
             label="Amount spent"
           />
         </div>
+
+        {!query.trim() && (
+          <button
+            type="button"
+            onClick={() => onShoppingTrip(day, price)}
+            className="min-h-11 text-sm font-medium text-accent-text"
+          >
+            This was a shopping trip: tick off my list
+          </button>
+        )}
 
         {/* Quantity & Unit -------------------------------------------- */}
         <div className="grid grid-cols-2 gap-3">

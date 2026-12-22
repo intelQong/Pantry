@@ -23,7 +23,7 @@ const entry: ListEntry = {
 };
 const past: PurchaseWithItem = {
   id: "p1", itemId: "milk", itemName: "Milk", purchasedAt: NOW - 5 * DAY, qty: 1, unit: "litre",
-  priceTotal: 9000, boughtBy: null, note: null,
+  priceTotal: 9000, boughtBy: null, note: null, autoAdded: false,
 };
 const items = (queue: OutboxOp[], stale = false) => overlayItems([milk], queue, [entry], null, NOW, stale);
 

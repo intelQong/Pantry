@@ -217,7 +217,7 @@ in application code.
 |---|---|
 | **Runtime** | Cloudflare Workers |
 | **API** | Hono 4 |
-| **Database** | Cloudflare D1 (SQLite), with 13 versioned migrations |
+| **Database** | Cloudflare D1 (SQLite), with 14 versioned migrations |
 | **Client** | React 19, TypeScript, Vite, Tailwind CSS 4, styled to Apple's iOS Human Interface Guidelines |
 | **Push** | Web Push via `web-push-neo` (`aes128gcm` with VAPID) |
 | **Tests** | Vitest 4 with `@cloudflare/vitest-pool-workers`, running a real Worker against a real D1 |

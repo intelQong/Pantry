@@ -28,6 +28,9 @@ export type OutboxOp = {
       entryId: string;
       qty: number | null;
       priceTotal: number | null;
+      /** When the shop was, if not when it was ticked off. */
+      purchasedAt?: number;
+      autoAdded?: boolean;
     }
   | {
       kind: "skip";
@@ -204,7 +207,8 @@ export function describeRequest(op: OutboxOp): QueuedRequest {
         ...(op.qty !== null ? { qty: op.qty } : {}),
         priceTotal: op.priceTotal,
         // The shop happened when the tap happened, not when the signal came back.
-        purchasedAt: op.createdAt,
+        purchasedAt: op.purchasedAt ?? op.createdAt,
+        ...(op.autoAdded ? { autoAdded: true } : {}),
       },
     };
   }

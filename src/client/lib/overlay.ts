@@ -57,7 +57,7 @@ function pendingPurchases(
     id: string,
     itemId: string | null,
     name: string | null,
-    rest: { purchasedAt: number; qty?: number | null; unit?: string; priceTotal?: number | null; note?: string | null },
+    rest: { purchasedAt: number; qty?: number | null; unit?: string; priceTotal?: number | null; note?: string | null; autoAdded?: boolean },
   ) => {
     const item = itemId
       ? items.find((i) => i.id === itemId)
@@ -73,6 +73,7 @@ function pendingPurchases(
       priceTotal: rest.priceTotal ?? null,
       boughtBy: null,
       note: rest.note ?? null,
+      autoAdded: rest.autoAdded ?? false,
     });
   };
 
@@ -86,7 +87,8 @@ function pendingPurchases(
       const added = add?.kind === "add" ? add : null;
       if (!entry && !added) continue;
       push(op.id, entry?.itemId ?? added?.itemId ?? null, entry?.displayName ?? added?.customName ?? null, {
-        purchasedAt: op.createdAt,
+        purchasedAt: op.purchasedAt ?? op.createdAt,
+        autoAdded: op.autoAdded,
         qty: op.qty ?? entry?.qty,
         priceTotal: op.priceTotal,
       });

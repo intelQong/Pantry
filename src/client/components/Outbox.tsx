@@ -50,7 +50,12 @@ interface OutboxValue {
   queue: OutboxOp[];
   pending: number;
   syncing: boolean;
-  queueBuy: (entryId: string, qty: number | null, priceTotal: number | null) => void;
+  queueBuy: (
+    entryId: string,
+    qty: number | null,
+    priceTotal: number | null,
+    late?: { purchasedAt: number; autoAdded: boolean },
+  ) => void;
   queueSkip: (entryId: string) => void;
   /** Returns the operation, whose id is also the entry's id until it syncs. */
   queueAdd: (input: QueueAddInput) => OutboxOp;
@@ -256,8 +261,8 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
       queue,
       pending: queue.length,
       syncing,
-      queueBuy: (entryId, qty, priceTotal) => {
-        push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId), qty, priceTotal });
+      queueBuy: (entryId, qty, priceTotal, late) => {
+        push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId), qty, priceTotal, ...late });
         if (navigator.onLine) sync();
       },
       queueSkip: (entryId) => {

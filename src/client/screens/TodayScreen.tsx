@@ -9,6 +9,8 @@ import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { useToast } from "../components/Toast";
 import { useOutbox } from "../components/Outbox";
 import { isOffline } from "../lib/cache";
+import { hasForgottenShop, isSnoozed, snooze } from "../lib/forgottenShop";
+import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { pickSplash, greeting } from "../lib/splashes";
 
 type UrgencyGroup = "overdue" | "due" | "due_soon";
@@ -28,14 +30,17 @@ export function TodayScreen({
   categories,
   memberName,
   onNavigate,
+  shopped,
 }: {
   categories: Category[];
   memberName: string;
   onNavigate: (path: string) => void;
+  shopped: boolean;
 }) {
   const [items, setItems] = useState<ItemWithStatus[]>([]);
   const [dueUtilities, setDueUtilities] = useState<ItemWithStatus[]>([]);
   const [listCount, setListCount] = useState(0);
+  const [askAboutShop, setAskAboutShop] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [adding, setAdding] = useState<Set<string>>(new Set());
@@ -55,6 +60,8 @@ export function TodayScreen({
       setItems(api.todayFrom(allItems));
       setDueUtilities(allItems.filter((i) => i.isUtility && i.status !== "ok"));
       setListCount(list.length);
+      const now = Date.now() / 1000;
+      setAskAboutShop(hasForgottenShop(list, now) && !isSnoozed(now));
     } catch (err) {
       // Offline with nothing saved yet, or the server erroring. Either way an
       // empty screen would claim the pantry is empty.
@@ -137,6 +144,32 @@ export function TodayScreen({
           <SummaryTile icon="box" tint="bg-vivid-green" count={total - urgent.length} label="Stocked" onClick={() => onNavigate("inventory")} />
           <SummaryTile icon="zap" tint="bg-vivid-purple" count={dueUtilities.length} label="Bills due" onClick={() => onNavigate("utilities")} />
         </div>
+
+        {askAboutShop && (
+          <section className="card p-4">
+            <h2 className="text-base font-semibold text-text">Did you go shopping?</h2>
+            <p className="text-sm text-text-secondary mt-0.5">
+              Some things have been on your list for a while. Tick off what you bought.
+            </p>
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => onNavigate("shopped")}
+                className="flex-1 min-h-11 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold"
+              >
+                Yes, tick them off
+              </button>
+              <button
+                onClick={() => {
+                  snooze(Date.now() / 1000);
+                  setAskAboutShop(false);
+                }}
+                className="min-h-11 px-4 rounded-xl bg-surface-sunken text-text-secondary text-sm font-medium"
+              >
+                Not yet
+              </button>
+            </div>
+          </section>
+        )}
 
         {total === 0 && (
           <section className="card p-4 text-sm text-text-secondary">
@@ -270,6 +303,8 @@ export function TodayScreen({
           </section>
         )}
       </div>
+
+      {shopped && <ForgottenShopSheet onClose={() => onNavigate("today")} onSaved={load} />}
     </div>
   );
 }

@@ -164,6 +164,7 @@ export function App() {
                 state.members.find((m) => m.id === state.memberId)?.name ?? "there"
               }
               onNavigate={navigate}
+              shopped={route.shopped === true}
             />
           )}
           {route.page === "list" && <ListScreen categories={categories} navigate={navigate} />}

@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from "react";
 /** One name per screen. The aliases in parseHash only keep old links working. */
 export type Route = {
   page: "today" | "inventory" | "list" | "stats" | "settings" | "shop" | "history" | "utilities";
+  /** Today with "Did you go shopping?" open: where the evening notification lands. */
+  shopped?: boolean;
 };
 
 function parseHash(hash: string): Route {
@@ -19,6 +21,7 @@ function parseHash(hash: string): Route {
     case "utilities": return { page: "utilities" };
     case "history":   return { page: "history" };
     case "settings":  return { page: "settings" };
+    case "shopped":   return { page: "today", shopped: true };
     default:          return { page: "today" };
   }
 }

@@ -92,6 +92,8 @@ export interface Purchase {
   priceTotal: number | null;
   boughtBy: string | null;
   note: string | null;
+  /** Ticked off after the fact, from "Did you go shopping?". */
+  autoAdded: boolean;
 }
 
 /** A purchase carrying what was bought, for the shopping history's flat list. */

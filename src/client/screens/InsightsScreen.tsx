@@ -11,6 +11,7 @@ import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
 import { groupByDay, groupByWeek, groupByMonth, formatWhen } from "../lib/utilities";
 import { LogSpendSheet } from "../components/LogSpendSheet";
+import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/ConfirmSheet";
 
@@ -41,6 +42,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [expandedPeriod, setExpandedPeriod] = useState<string | null>(null);
   const [logSpendOpen, setLogSpendOpen] = useState(false);
+  const [trip, setTrip] = useState<{ day: string; total: number | null } | null>(null);
   const [logSpendDate, setLogSpendDate] = useState<string | undefined>(undefined);
 
   const { toast } = useToast();
@@ -592,7 +594,20 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
         items={items ?? []}
         defaultDate={logSpendDate}
         existingPurchases={purchases}
+        onShoppingTrip={(day, total) => {
+          setLogSpendOpen(false);
+          setTrip({ day, total });
+        }}
       />
+
+      {trip && (
+        <ForgottenShopSheet
+          initialDay={trip.day}
+          initialTotal={trip.total}
+          onClose={() => setTrip(null)}
+          onSaved={load}
+        />
+      )}
     </div>
   );
 }
