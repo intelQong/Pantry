@@ -16,7 +16,10 @@
  * retry anything whose response we never saw.
  */
 
-export type OutboxOp =
+export type OutboxOp = {
+  /** Who did it. Missing only on work queued before this was recorded. */
+  memberId?: string;
+} & (
   | {
       kind: "buy";
       id: string;
@@ -56,7 +59,8 @@ export type OutboxOp =
       method: "POST" | "PATCH" | "DELETE";
       path: string;
       body: Record<string, unknown>;
-    };
+    }
+);
 
 /** What happened to one operation, and therefore what to do with it. */
 export type Outcome =
@@ -135,6 +139,14 @@ export function classify(result: SendResult): Outcome {
 
 export function enqueue(queue: OutboxOp[], op: OutboxOp): OutboxOp[] {
   return [...queue, op];
+}
+
+/**
+ * What may be sent in this member's session. The server credits a write to
+ * whoever is signed in, so another member's unsent work waits for them.
+ */
+export function sendableBy(queue: OutboxOp[], memberId: string): OutboxOp[] {
+  return queue.filter((op) => op.memberId === undefined || op.memberId === memberId);
 }
 
 export function removeOp(queue: OutboxOp[], id: string): OutboxOp[] {

@@ -3,7 +3,7 @@ import type { Member, Category } from "@shared/types";
 import * as api from "./api";
 import type { SessionResponse } from "./api";
 import { useRouter } from "./hooks/useRouter";
-import { readSnapshot, writeSnapshot, isOffline } from "./lib/cache";
+import { readSnapshot, writeSnapshot, clearSnapshots, isOffline } from "./lib/cache";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmSheet";
 import { OutboxProvider } from "./components/Outbox";
@@ -52,6 +52,10 @@ export function App() {
   const boot = useCallback(async () => {
     try {
       const session: SessionResponse = await api.getSession();
+
+      // The server says nobody is signed in here, so the saved copy goes too:
+      // otherwise the next launch would open on this household's data.
+      if (session.needsSetup || !session.authenticated || !session.memberId) clearSnapshots();
 
       if (session.needsSetup) {
         setState({ phase: "setup" });
@@ -107,6 +111,7 @@ export function App() {
         return;
       }
 
+      if (!isOffline(err)) clearSnapshots();
       setState({ phase: "login", householdName: "Home", members: [] });
     }
   }, []);
@@ -135,7 +140,7 @@ export function App() {
       )}
 
       {state.phase === "ready" && (
-        <OutboxProvider>
+        <OutboxProvider memberId={state.memberId}>
         <SyncBanner />
         <Shell route={route} navigate={navigate}>
           {route.page === "today" && (

@@ -33,6 +33,7 @@ import {
   reconcile,
   removeOp,
   saveQueue,
+  sendableBy,
   type OutboxOp,
   type DrainSummary,
   type SendResult,
@@ -94,7 +95,7 @@ async function send(op: OutboxOp): Promise<SendResult> {
   };
 }
 
-export function OutboxProvider({ children }: { children: ReactNode }) {
+export function OutboxProvider({ memberId, children }: { memberId: string; children: ReactNode }) {
   const [queue, setQueue] = useState<OutboxOp[]>(() => loadQueue());
   const [online, setOnline] = useState(() => navigator.onLine);
   const [syncing, setSyncing] = useState(false);
@@ -118,17 +119,18 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
 
   const push = useCallback(
     (op: OutboxOp) => {
-      commit(enqueue(queueRef.current, op));
-      return op;
+      const mine = { ...op, memberId };
+      commit(enqueue(queueRef.current, mine));
+      return mine;
     },
-    [commit],
+    [commit, memberId],
   );
 
   const sync = useCallback(async () => {
     // Two triggers can fire together — coming back online usually also makes
     // the tab visible — and a queue drained twice at once would send the head
     // operation twice. Harmless thanks to the server's guards, but pointless.
-    if (syncingRef.current || queueRef.current.length === 0) return;
+    if (syncingRef.current || sendableBy(queueRef.current, memberId).length === 0) return;
     syncingRef.current = true;
     setSyncing(true);
 
@@ -136,8 +138,9 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
       const summary: DrainSummary = { synced: 0, already: 0, dropped: [], stalled: false };
       // Loops because more can be queued while a drain is on the network, and
       // their own sync() calls returned early at the guard above.
-      while (queueRef.current.length > 0 && !summary.stalled) {
-        const sent = queueRef.current;
+      while (!summary.stalled) {
+        const sent = sendableBy(queueRef.current, memberId);
+        if (sent.length === 0) break;
         const { queue: left, summary: pass, remapped } = await drain(sent, send);
         for (const [from, to] of remapped) realIds.current.set(from, to);
         commit(reconcile(sent, left, queueRef.current, remapped));
@@ -170,7 +173,7 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
       syncingRef.current = false;
       setSyncing(false);
     }
-  }, [commit, toast]);
+  }, [commit, toast, memberId]);
 
   // Every other write. Sent straight away when nothing is ahead of it, so a form
   // can still show "that name is taken"; queued when there is no answer.

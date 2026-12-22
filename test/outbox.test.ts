@@ -13,6 +13,7 @@ import {
   removeOp,
   remapEntryId,
   reconcile,
+  sendableBy,
   isResolvedLocally,
   type OutboxOp,
   type SendResult,
@@ -348,5 +349,16 @@ describe("calls", () => {
     const { queue, summary } = await drain([call("POST", "/purchases")], async () => ({ status }));
     expect(queue).toHaveLength(1);
     expect(summary.dropped).toEqual([]);
+  });
+});
+
+describe("sendableBy", () => {
+  it("holds one person's unsent work back from another's session", () => {
+    const sams = { ...buy("a"), memberId: "sam" };
+    const rileys = { ...buy("b"), memberId: "riley" };
+    const old = buy("c"); // queued before ops carried a member
+    expect(sendableBy([sams, rileys, old], "riley")).toEqual([rileys, old]);
+    // Sending Riley's leaves Sam's in the queue rather than erasing it.
+    expect(reconcile([rileys, old], [], [sams, rileys, old], [])).toEqual([sams]);
   });
 });
