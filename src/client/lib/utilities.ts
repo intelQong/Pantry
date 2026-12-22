@@ -1,4 +1,5 @@
 import type { Purchase } from "@shared/types";
+import { formatMoney } from "./money";
 
 /**
  * `<input type="date">` speaks 'YYYY-MM-DD' in the user's own calendar, and the
@@ -363,3 +364,25 @@ export function findHistoryDuplicate<T extends { id: string; priceTotal: number 
 
 
 
+
+type Priced = { id: string; itemName: string; purchasedAt: number; priceTotal: number | null };
+
+/** A spend logged without naming an item: what a whole shop came to. */
+export const isDayTotal = (p: Pick<Priced, "itemName" | "priceTotal">) =>
+  p.itemName.toLowerCase() === "general expense" && (p.priceTotal ?? 0) > 0;
+
+/**
+ * Ids of the things a day's total already paid for: bought that day, with no
+ * price of their own. Worked out rather than stored, so it holds whichever was
+ * logged first, and for shops logged before this existed. Nothing here adds
+ * money: the total is counted once and these stay unpriced.
+ */
+export function coveredByTotal(purchases: Priced[]): Set<string> {
+  const day = (p: Priced) => epochSecondsToDateInput(p.purchasedAt);
+  const paid = new Set(purchases.filter(isDayTotal).map(day));
+  return new Set(purchases.filter((p) => p.priceTotal === null && paid.has(day(p))).map((p) => p.id));
+}
+
+/** What to show where a purchase's price goes. */
+export const priceLabel = (p: Priced, covered: Set<string>) =>
+  p.priceTotal !== null ? formatMoney(p.priceTotal) : covered.has(p.id) ? "In day's total" : "Unpriced";

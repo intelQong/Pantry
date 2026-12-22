@@ -91,6 +91,11 @@ export function LogSpendSheet({
     setDuplicateWarning(null);
   }, [date, price, query]);
 
+  /** Ticked off that day with no price: what a total with no item named will cover. */
+  const unpricedThatDay = existingPurchases.filter(
+    (p) => p.priceTotal === null && epochSecondsToDateInput(p.purchasedAt) === day,
+  );
+
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return items.slice(0, 8);
@@ -313,6 +318,14 @@ export function LogSpendSheet({
             label="Amount spent"
           />
         </div>
+
+        {!query.trim() && unpricedThatDay.length > 0 && (
+          <p className="text-sm text-text-secondary">
+            Covers {unpricedThatDay.length} {unpricedThatDay.length === 1 ? "item" : "items"} bought that day:{" "}
+            {unpricedThatDay.slice(0, 3).map((p) => p.itemName).join(", ")}
+            {unpricedThatDay.length > 3 && ` and ${unpricedThatDay.length - 3} more`}.
+          </p>
+        )}
 
         {!query.trim() && (
           <button

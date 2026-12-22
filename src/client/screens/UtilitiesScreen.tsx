@@ -21,6 +21,8 @@ import {
   epochSecondsToDateInput,
   getMonthName,
   groupMonthlyBills,
+  coveredByTotal,
+  priceLabel,
 } from "../lib/utilities";
 
 /** What the primary button on each card says, keyed by the item's unit. */
@@ -105,10 +107,10 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
     return monthlyBills.slice(i + 1).find((b) => b.key === key && b.groceryPurchases.length > 0) ?? null;
   }, [monthlyBills, currentMonthKey]);
 
-  const unpricedCount = useMemo(
-    () => (currentMonthBill ? currentMonthBill.groceryPurchases.filter((p) => p.priceTotal === null).length : 0),
-    [currentMonthBill],
-  );
+  const covered = useMemo(() => coveredByTotal(monthlyBills.flatMap((b) => b.groceryPurchases)), [monthlyBills]);
+  const unpriced = (bill: typeof currentMonthBill) =>
+    bill?.groceryPurchases.filter((p) => p.priceTotal === null && !covered.has(p.id)).length ?? 0;
+  const unpricedCount = unpriced(currentMonthBill);
 
   if (loading) return <LoadingSpinner />;
 
@@ -157,9 +159,9 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
               Groceries bought in {getMonthName(dueBill.key)} · {dueBill.groceryPurchases.length}{" "}
               {dueBill.groceryPurchases.length === 1 ? "item" : "items"}
             </p>
-            {dueBill.groceryPurchases.some((p) => p.priceTotal === null) && (
+            {unpriced(dueBill) > 0 && (
               <p className="text-xs text-text-tertiary mt-1.5">
-                {dueBill.groceryPurchases.filter((p) => p.priceTotal === null).length} with no price, so
+                {unpriced(dueBill)} with no price, so
                 the real bill is higher.
               </p>
             )}
@@ -238,7 +240,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                         </span>
                       </div>
                       <span className="numeral font-medium text-text shrink-0">
-                        {p.priceTotal !== null ? formatMoney(p.priceTotal) : "Unpriced"}
+                        {priceLabel(p, covered)}
                       </span>
                     </li>
                   ))}
@@ -369,7 +371,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                                 </span>
                               </div>
                               <span className="numeral text-text shrink-0">
-                                {p.priceTotal !== null ? formatMoney(p.priceTotal) : "Unpriced"}
+                                {priceLabel(p, covered)}
                               </span>
                             </li>
                           ))}
@@ -397,7 +399,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
                                 )}
                               </div>
                               <span className="numeral text-text shrink-0">
-                                {p.priceTotal !== null ? formatMoney(p.priceTotal) : "Unpriced"}
+                                {priceLabel(p, covered)}
                               </span>
                             </li>
                           ))}

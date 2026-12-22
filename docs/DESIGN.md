@@ -97,6 +97,9 @@ already handled is how you train someone to ignore notifications.
 ## Screens
 
 - **Today** — what's due, grouped by urgency; one tap adds to the shop list.
+- **A day's total** — a spend logged without an item covers everything bought that day with
+  no price of its own: shown under it in History, tagged "In day's total" elsewhere. Worked
+  out when shown (`coveredByTotal`), never stored, so the money is counted once.
 - **Shopping list** — one shared screen for planning and shopping, in aisle order. Ticking an item
   buys it; the row stays put, struck through, with an optional price, and ticking again
   undoes it. "Done shopping" asks for the trip's total and logs only the part the item

@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  coveredByTotal,
+  priceLabel,
   dateInputToEpochSeconds,
   epochSecondsToDateInput,
   groupByMonth,
@@ -256,5 +258,29 @@ describe("purchase times", () => {
   it("shows no time for old day-only entries", () => {
     expect(formatTime(at)).toMatch(/3:42|15:42/);
     expect(formatTime(Math.floor(new Date(2026, 11, 15).getTime() / 1000))).toBeNull();
+  });
+});
+
+describe("coveredByTotal", () => {
+  const at = (day: number, hour: number) => Math.floor(new Date(2026, 9, day, hour).getTime() / 1000);
+  const p = (id: string, itemName: string, purchasedAt: number, priceTotal: number | null = null) =>
+    ({ id, itemName, purchasedAt, priceTotal });
+
+  it("tags that day's unpriced items, whether ticked before or after the total", () => {
+    const day = [
+      p("rice", "Rice", at(21, 9)),
+      p("total", "General expense", at(21, 12), 96500),
+      p("tea", "Tea", at(21, 23)),
+      p("milk", "Milk", at(21, 10), 9500),
+      p("eggs", "Eggs", at(22, 0)),
+    ];
+    const covered = coveredByTotal(day);
+    expect([...covered].sort()).toEqual(["rice", "tea"]);
+    expect(day.map((x) => priceLabel(x, covered))).toEqual(["In day's total", "৳965", "In day's total", "৳95", "Unpriced"]);
+  });
+
+  it("needs an actual total: a named spend or an empty one covers nothing", () => {
+    expect(coveredByTotal([p("a", "Rice", at(21, 9)), p("b", "Fish", at(21, 9), 5000)]).size).toBe(0);
+    expect(coveredByTotal([p("a", "Rice", at(21, 9)), p("b", "General expense", at(21, 9))]).size).toBe(0);
   });
 });

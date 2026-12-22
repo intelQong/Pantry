@@ -9,7 +9,7 @@ import { LoadFailed } from "../components/LoadFailed";
 import { formatMoney } from "../lib/money";
 import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
-import { groupByDay, groupByWeek, groupByMonth, formatWhen } from "../lib/utilities";
+import { coveredByTotal, groupByDay, groupByWeek, groupByMonth, formatWhen, priceLabel } from "../lib/utilities";
 import { LogSpendSheet } from "../components/LogSpendSheet";
 import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { useToast } from "../components/Toast";
@@ -118,6 +118,9 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
       withPrice: active.filter((i) => i.defaultPrice !== null).length,
     };
   }, [items, listItemIds, categories]);
+
+  const covered = useMemo(() => coveredByTotal(purchases), [purchases]);
+  const unpriced = purchases.filter((p) => p.priceTotal === null && !covered.has(p.id)).length;
 
   const detailedPeriods = useMemo(() => {
     if (cadence === "day") return groupByDay(purchases);
@@ -361,11 +364,11 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                 })}
               </div>
 
-              {data.pricedPurchases < data.totalPurchases && (
+              {unpriced > 0 && (
                 <p className="flex items-start gap-1.5 text-xs text-text-tertiary mt-3 pt-3 border-t border-border-subtle">
                   <Icon name="tag" className="w-3.5 h-3.5 shrink-0 mt-px" />
                   <span>
-                    {data.totalPurchases - data.pricedPurchases} of {data.totalPurchases} purchases
+                    {unpriced} of {data.totalPurchases} purchases
                     had no price, so the real total is higher.
                   </span>
                 </p>
@@ -448,7 +451,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
                                       <span className="numeral font-medium text-text">
-                                        {p.priceTotal !== null ? formatMoney(p.priceTotal) : "Unpriced"}
+                                        {priceLabel(p, covered)}
                                       </span>
                                       <button
                                         type="button"

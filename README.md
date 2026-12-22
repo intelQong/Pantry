@@ -10,7 +10,7 @@ A shared restock app for a household. Pantry learns how fast you use each staple
 before it runs out, and keeps one shopping list in sync on every phone, including offline in the shop.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-353%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
+[![Tests](https://img.shields.io/badge/tests-355%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
@@ -104,7 +104,8 @@ is queued until it can be sent, and each one stays with the person who made it.
 
 #### 📊 Spending insights
 Spending by category and by day, week or month, plus how fast each item is used. A
-receipt total can be split across the items it paid for.
+receipt total can be split across the items it paid for. Log one total for a day and
+the unpriced items bought that day are grouped under it.
 
 #### 🧾 Bills, kept apart
 The Bills screen leads with last month's groceries, the bill due now. Gas, electricity
@@ -329,7 +330,7 @@ npm test && npm run typecheck
 
 ```text
  Test Files  25 passed (25)
-      Tests  353 passed (353)
+      Tests  355 passed (355)
 ```
 
 The tests run inside a **real Worker runtime against a real D1 database**, not mocks.
