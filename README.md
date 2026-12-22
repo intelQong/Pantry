@@ -11,6 +11,7 @@ before it runs out, and keeps one shopping list in sync on every phone, includin
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-353%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
+[![Test and deploy](https://github.com/intelQong/Pantry/actions/workflows/deploy.yml/badge.svg)](https://github.com/intelQong/Pantry/actions/workflows/deploy.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
@@ -318,6 +319,23 @@ reads a day.
 
 The full step-by-step guide, including how to check that push really works, is in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Automatic deploys
+
+Every push to `main` is tested and then deployed by
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Pull requests are tested
+but not deployed. The workflow applies any new D1 migrations, then runs `npm run deploy`
+from a full clone, so the version in Settings counts every commit.
+
+It needs two repository secrets, set under **Settings → Secrets and variables → Actions**:
+
+| Secret | Where to get it |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Cloudflare dashboard → **My Profile → API Tokens → Create Token**. Start from the **Edit Cloudflare Workers** template and add **Account → D1 → Edit**. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard → **Workers & Pages**. It's shown on the right of the overview. |
+
+Secrets like `SESSION_SECRET` and the VAPID keys stay in Wrangler's secret store, and a
+deploy keeps them.
 
 ---
 

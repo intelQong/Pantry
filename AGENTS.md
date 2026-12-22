@@ -177,6 +177,8 @@ stub `globalThis.fetch`.
 - **The version in Settings is computed at build time** (`appVersion()` in `vite.config.ts`):
   `0.1.<commit count> (<short sha>)`. Bump major/minor in `package.json`; never type a
   version by hand. Build from a full clone: a shallow one falls back to `0.1.0 (<sha>)`.
+- **Pushes to `main` deploy to production** (`.github/workflows/deploy.yml`) once tests
+  pass, with remote migrations applied first. Anything merged to `main` goes live.
 
 ---
 
