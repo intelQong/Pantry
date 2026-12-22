@@ -281,7 +281,7 @@ export function ListScreen({
   return (
     <div>
       <header className="px-5 pt-6 pb-2">
-        <h1 className="screen-title">Shopping List</h1>
+        <h1 className="screen-title">Shopping list</h1>
         <p className="text-sm text-text-secondary mt-0.5">
           {allEntries.length} item{allEntries.length !== 1 ? "s" : ""} to buy
         </p>
@@ -443,7 +443,7 @@ export function ListScreen({
           >
             <button
               onClick={() => navigate("shop")}
-              className="w-full py-3.5 rounded-2xl bg-accent-500 text-text-on-accent font-semibold text-sm shadow-lg hover:shadow-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+              className="w-full btn btn-primary"
             >
               <Icon name="basket" className="w-5 h-5" strokeWidth={2} />
               Enter Shop Mode

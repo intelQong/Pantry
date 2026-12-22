@@ -52,7 +52,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
               type="text"
               value={householdName}
               onChange={(e) => setHouseholdName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-surface-sunken border border-border text-text text-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-400/20 transition-all"
+              className="field"
               placeholder="e.g. Home"
             />
           </div>
@@ -66,7 +66,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
                 type="text"
                 value={member1}
                 onChange={(e) => setMember1(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-sunken border border-border text-text text-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-400/20 transition-all"
+                className="field"
                 placeholder="Person 1"
                 aria-label="Person 1"
               />
@@ -74,7 +74,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
                 type="text"
                 value={member2}
                 onChange={(e) => setMember2(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-sunken border border-border text-text text-sm outline-none focus:border-accent-400 focus:ring-2 focus:ring-accent-400/20 transition-all"
+                className="field"
                 placeholder="Person 2 (optional)"
                 aria-label="Person 2, optional"
               />
@@ -88,7 +88,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-accent-500 text-text-on-accent font-semibold text-sm shadow-md hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
+            className="w-full btn btn-primary"
           >
             {loading ? "Setting up…" : "Get Started"}
           </button>

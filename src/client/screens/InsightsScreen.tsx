@@ -109,6 +109,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
 
     return {
       active,
+      tracked: active.filter(api.isTracked).length,
       basket,
       priced,
       estimate: priced.reduce((sum, i) => sum + (i.defaultPrice ?? 0), 0),
@@ -210,7 +211,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
         <div>
           <h1 className="screen-title">Stats</h1>
           <p className="text-sm text-text-secondary mt-1">
-            {stats.active.length} tracked · {data.totalPurchases}{" "}
+            {stats.tracked} tracked · {data.totalPurchases}{" "}
             {data.totalPurchases === 1 ? "purchase" : "purchases"} logged
           </p>
         </div>
@@ -233,9 +234,9 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
               <Icon name="clock" className="w-4 h-4" strokeWidth={1.8} />
             </span>
             <div>
-              <span className="block text-xs font-semibold text-text">Trip history</span>
+              <span className="block text-xs font-semibold text-text">History</span>
               <span className="block text-[0.6875rem] text-text-tertiary mt-0.5">
-                View and edit past shops by date
+                See and edit past shops by date
               </span>
             </div>
           </div>

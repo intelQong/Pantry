@@ -149,7 +149,7 @@ export function ItemDetailSheet({
   );
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={editing ? "Edit Item" : item?.name}>
+    <BottomSheet open={open} onClose={onClose} title={editing ? "Edit item" : item?.name}>
       {!item && failure ? (
         <LoadFailed offline={failure === "offline"} onRetry={load} />
       ) : !item ? (
@@ -161,7 +161,7 @@ export function ItemDetailSheet({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none focus:border-accent-400"
+              className="field mt-1"
             />
           </label>
 
@@ -170,7 +170,7 @@ export function ItemDetailSheet({
             <select
               value={categoryId ?? ""}
               onChange={(e) => setCategoryId(e.target.value || null)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+              className="field mt-1"
             >
               <option value="">None</option>
               {categories.map((c) => (
@@ -186,7 +186,7 @@ export function ItemDetailSheet({
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 list="units"
-                className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+                className="field mt-1"
               />
               <datalist id="units">
                 {UNITS.map((u) => (
@@ -195,13 +195,13 @@ export function ItemDetailSheet({
               </datalist>
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-text-secondary">Default Qty</span>
+              <span className="text-xs font-medium text-text-secondary">Default quantity</span>
               <input
                 type="text"
                 inputMode="decimal"
                 value={defaultQty}
                 onChange={(e) => setDefaultQty(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+                className="field mt-1"
               />
             </label>
           </div>
@@ -218,7 +218,7 @@ export function ItemDetailSheet({
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 inputMode="decimal"
-                className="w-full pl-7 pr-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none focus:border-accent-400"
+                className="field pl-7"
                 placeholder="0"
               />
             </div>
@@ -229,7 +229,7 @@ export function ItemDetailSheet({
             <input
               value={brand}
               onChange={(e) => setBrand(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+              className="field mt-1"
               placeholder="Optional"
             />
           </label>
@@ -240,7 +240,7 @@ export function ItemDetailSheet({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none resize-none"
+              className="field mt-1 resize-none"
               placeholder="Optional"
             />
           </label>
@@ -254,7 +254,7 @@ export function ItemDetailSheet({
                 max={365}
                 value={interval}
                 onChange={(e) => setInterval(e.target.value)}
-                className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+                className="field mt-1"
               />
             </label>
             <div className="flex flex-col justify-end">
@@ -286,14 +286,14 @@ export function ItemDetailSheet({
                 fillForm(item); // drop what was typed
                 setEditing(false);
               }}
-              className="flex-1 py-2.5 rounded-xl border border-border text-sm font-medium text-text-secondary hover:bg-surface-sunken transition-colors"
+              className="flex-1 btn btn-quiet"
             >
               Cancel
             </button>
             <button
               onClick={handleSave}
               disabled={saving || !name.trim()}
-              className="flex-1 py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold disabled:opacity-50"
+              className="flex-1 btn btn-primary"
             >
               {saving ? "Saving…" : "Save"}
             </button>
@@ -336,7 +336,7 @@ export function ItemDetailSheet({
           <div className="flex gap-2">
             <button
               onClick={() => setEditing(true)}
-              className="flex-1 py-2 rounded-xl bg-surface-sunken text-sm font-medium text-text hover:bg-border transition-colors"
+              className="flex-1 btn btn-quiet"
             >
               Edit
             </button>

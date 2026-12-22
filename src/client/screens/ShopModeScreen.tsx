@@ -370,13 +370,13 @@ export function ShopModeScreen({
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleBuy(item, pendingPrice, pendingQty)}
-                          className="flex-1 py-3 rounded-lg bg-accent-500 text-text-on-accent text-sm font-bold active:scale-[0.98] transition-transform"
+                          className="flex-1 btn btn-primary"
                         >
                           Bought
                         </button>
                         <button
                           onClick={() => handleSkip(item)}
-                          className="px-4 py-3 rounded-lg bg-surface-raised border border-border text-sm font-semibold text-text-secondary hover:text-text transition-colors shrink-0"
+                          className="shrink-0 btn btn-quiet"
                         >
                           Skip
                         </button>

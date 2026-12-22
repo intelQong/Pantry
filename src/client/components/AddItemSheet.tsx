@@ -90,7 +90,7 @@ export function AddItemSheet({
   }, [name, categoryId, unit, defaultQty, brand, notes, interval, locked, isStaple, price, toast, onClose, onAdded]);
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Add Item">
+    <BottomSheet open={open} onClose={onClose} title="Add item">
       <div className="space-y-3">
         <div className="block">
           <label htmlFor="add-item-name" className="text-xs font-medium text-text-secondary">Name *</label>
@@ -107,7 +107,7 @@ export function AddItemSheet({
             autoCapitalize="words"
             spellCheck
             lang="en"
-            className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none focus:border-accent-400"
+            className="field mt-1"
             placeholder="Start typing — e.g. Rice"
           />
 
@@ -148,7 +148,7 @@ export function AddItemSheet({
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               inputMode="decimal"
-              className="w-full pl-7 pr-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none focus:border-accent-400"
+              className="field pl-7"
               placeholder="0"
             />
           </div>
@@ -159,7 +159,7 @@ export function AddItemSheet({
           <select
             value={categoryId ?? ""}
             onChange={(e) => setCategoryId(e.target.value || null)}
-            className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+            className="field mt-1"
           >
             <option value="">None</option>
             {categories.map((c) => (
@@ -175,7 +175,7 @@ export function AddItemSheet({
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               list="units"
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+              className="field mt-1"
               placeholder="pcs, kg, L…"
             />
               <datalist id="units">
@@ -185,13 +185,13 @@ export function AddItemSheet({
               </datalist>
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-text-secondary">Default Qty</span>
+            <span className="text-xs font-medium text-text-secondary">Default quantity</span>
             <input
               type="text"
               inputMode="decimal"
               value={defaultQty}
               onChange={(e) => setDefaultQty(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+              className="field mt-1"
             />
           </label>
         </div>
@@ -205,7 +205,7 @@ export function AddItemSheet({
               max={365}
               value={interval}
               onChange={(e) => setInterval(e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+              className="field mt-1"
             />
           </label>
         </div>
@@ -220,7 +220,7 @@ export function AddItemSheet({
           <input
             value={brand}
             onChange={(e) => setBrand(e.target.value)}
-            className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none"
+            className="field mt-1"
             placeholder="Optional"
           />
         </label>
@@ -231,7 +231,7 @@ export function AddItemSheet({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className="w-full mt-1 px-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none resize-none"
+            className="field mt-1 resize-none"
             placeholder="Optional"
           />
         </label>
@@ -262,9 +262,9 @@ export function AddItemSheet({
         <button
           onClick={handleSave}
           disabled={saving || !name.trim()}
-          className="w-full py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold disabled:opacity-50 mt-2"
+          className="w-full mt-2 btn btn-primary"
         >
-          {saving ? "Adding…" : "Add Item"}
+          {saving ? "Adding…" : "Add item"}
         </button>
       </div>
     </BottomSheet>

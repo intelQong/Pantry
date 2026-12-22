@@ -184,7 +184,7 @@ export function ForgottenShopSheet({
             type="button"
             onClick={save}
             disabled={saving || nothing || !validDay}
-            className="w-full min-h-12 py-3 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold hover:bg-accent-600 active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-sm"
+            className="w-full btn btn-primary"
           >
             {saving
               ? "Saving…"

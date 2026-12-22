@@ -200,7 +200,7 @@ export function SettingsScreen({
               </p>
               <button
                 onClick={handleTestPush}
-                className="w-full py-2.5 rounded-xl bg-surface-sunken text-text-secondary text-sm font-medium hover:text-text transition-colors"
+                className="w-full btn btn-quiet"
               >
                 Send a test notification
               </button>
@@ -213,7 +213,7 @@ export function SettingsScreen({
               <button
                 onClick={handleEnablePush}
                 disabled={busy}
-                className="w-full py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold shadow-sm disabled:opacity-60 transition-opacity"
+                className="w-full btn btn-primary"
               >
                 {busy ? "Enabling…" : "Turn on reminders"}
               </button>
@@ -222,29 +222,14 @@ export function SettingsScreen({
           )}
         </section>
 
-        {/* Activity & System Log */}
+        {/* Deletion log */}
         <section className="card p-4">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <h2 className="eyebrow">Activity & System Log</h2>
-              <p className="text-xs text-text-tertiary mt-0.5">
-                Undeletable audit trail of record deletions and system events.
-              </p>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-accent-500/15 text-accent-text border border-accent-400/30">
-              Immutable
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAuditLogOpen(true)}
-            className="w-full mt-2 py-2.5 px-3 rounded-xl bg-surface-sunken hover:bg-border/60 text-sm font-medium text-text flex items-center justify-between transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <Icon name="shield" className="w-4 h-4 text-accent-text" />
-              <span>View System Log</span>
-            </div>
-            <Icon name="chevron" className="w-4 h-4 text-text-tertiary" />
+          <h2 className="eyebrow">Deleted items</h2>
+          <p className="text-sm text-text-secondary mt-0.5 mb-3">
+            What was deleted, when, and by whom. Nobody can change this list.
+          </p>
+          <button type="button" onClick={() => setAuditLogOpen(true)} className="w-full btn btn-quiet">
+            See what was deleted
           </button>
         </section>
 
@@ -253,7 +238,7 @@ export function SettingsScreen({
           onClick={handleLogout}
           className="card w-full py-3 text-danger text-[1rem] font-normal active:bg-surface-sunken transition-colors"
         >
-          Log Out
+          Sign out
         </button>
 
         <div className="pt-2 space-y-1">

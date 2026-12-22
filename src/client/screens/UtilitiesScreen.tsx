@@ -251,8 +251,8 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
 
       <div className="px-4 space-y-3 pb-4">
         <div className="flex items-center justify-between px-1">
-          <h2 className="eyebrow">Utilities & Subscriptions</h2>
-          <span className="text-xs text-text-tertiary">{items.length} tracked</span>
+          <h2 className="eyebrow">Utilities</h2>
+          <span className="text-xs text-text-tertiary">{items.length} {items.length === 1 ? "bill" : "bills"}</span>
         </div>
 
         {items.map((item) => {
@@ -262,8 +262,9 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
               <div className="flex items-center justify-between">
                 <span className="font-medium text-text">{item.name}</span>
                 {/* Something with no due date (a gas cylinder runs until it
-                    runs out) has no status to show. */}
-                {item.isStaple && <StatusBadge status={item.status} />}
+                    runs out) has no status to show, and neither has a bill
+                    never paid: "OK" would claim something nobody recorded. */}
+                {item.isStaple && item.daysSince !== null && <StatusBadge status={item.status} />}
               </div>
 
               {item.isStaple ? (
@@ -293,7 +294,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
 
               <button
                 onClick={() => setLogging(item)}
-                className="w-full min-h-11 py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold"
+                className={`w-full btn ${item.status === "due" || item.status === "overdue" ? "btn-primary" : "btn-quiet"}`}
               >
                 {LOG_LABEL[item.unit] ?? "Log purchase"}
               </button>
@@ -306,7 +307,7 @@ export function UtilitiesScreen({ categories }: { categories: Category[] }) {
       {monthlyBills.length > 0 && (
         <div className="px-4 space-y-3 pb-24">
           <div className="flex items-center justify-between px-1">
-            <h2 className="eyebrow">Monthly History</h2>
+            <h2 className="eyebrow">Monthly history</h2>
             <span className="text-xs text-text-tertiary">Grocery bills & utilities</span>
           </div>
 
@@ -469,7 +470,7 @@ export function LogPaymentSheet({
     <BottomSheet open onClose={onClose} title={LOG_LABEL[item.unit] ?? "Log purchase"}>
       <div className="space-y-4">
         <label className="block">
-          <span className="text-xs text-text-tertiary">Date and time</span>
+          <span className="text-xs font-medium text-text-secondary">Date and time</span>
           <input
             type="datetime-local"
             value={date}
@@ -477,44 +478,44 @@ export function LogPaymentSheet({
             min={epochSecondsToDateTimeInput(Date.now() / 1000 - 30 * 86400)}
             max={epochSecondsToDateTimeInput(Date.now() / 1000)}
             onChange={(e) => setDate(e.target.value)}
-            className="mt-1 w-full min-h-11 bg-surface-sunken rounded-lg px-3 py-2 text-sm text-text outline-none"
+            className="field mt-1"
           />
         </label>
 
         <label className="block">
-          <span className="text-xs text-text-tertiary">Amount</span>
+          <span className="text-xs font-medium text-text-secondary">Amount</span>
           <div className="mt-1">
             <PriceInput value={price} onChange={setPrice} label="Amount" />
           </div>
         </label>
 
         <label className="block">
-          <span className="text-xs text-text-tertiary">Quantity</span>
+          <span className="text-xs font-medium text-text-secondary">Quantity</span>
           <input
             type="number"
             inputMode="decimal"
             min={0}
             value={qty}
             onChange={(e) => setQty(e.target.value)}
-            className="mt-1 w-full min-h-11 bg-surface-sunken rounded-lg px-3 py-2 text-sm text-text outline-none"
+            className="field mt-1"
           />
         </label>
 
         <label className="block">
-          <span className="text-xs text-text-tertiary">Note (optional)</span>
+          <span className="text-xs font-medium text-text-secondary">Note (optional)</span>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Optional note"
-            className="mt-1 w-full min-h-11 bg-surface-sunken rounded-lg px-3 py-2 text-sm text-text outline-none placeholder:text-text-tertiary"
+            className="field mt-1"
           />
         </label>
 
         <button
           onClick={handleSave}
           disabled={saving}
-          className="w-full min-h-11 py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold disabled:opacity-60"
+          className="w-full btn btn-primary"
         >
           {saving ? "Saving…" : "Save"}
         </button>

@@ -199,7 +199,7 @@ export function PurchaseDaySheet({
               onChange={(e) => setTotal(e.target.value)}
               inputMode="decimal"
               placeholder="What the whole shop came to"
-              className="w-full pl-7 pr-3 py-2 rounded-lg bg-surface-sunken border border-border text-sm text-text outline-none focus:border-accent-400"
+              className="field pl-7"
             />
           </div>
           <span className="block text-xs text-text-tertiary mt-1.5">
@@ -298,15 +298,15 @@ export function PurchaseDaySheet({
                 <button
                   type="button"
                   onClick={() => setDuplicateWarning(null)}
-                  className="min-h-11 px-3 rounded-xl border border-border-subtle bg-surface hover:bg-surface-sunken text-xs font-medium text-text-secondary hover:text-text transition-colors"
+                  className="btn btn-quiet"
                 >
-                  Cancel (edit)
+                  Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSave(true)}
                   disabled={saving}
-                  className="min-h-11 px-3 rounded-xl bg-surface-sunken border border-border text-text hover:bg-surface text-xs font-semibold transition-colors disabled:opacity-50"
+                  className="btn btn-quiet"
                 >
                   {saving ? "Saving…" : "Save anyway"}
                 </button>
@@ -317,7 +317,7 @@ export function PurchaseDaySheet({
                   type="button"
                   onClick={() => handleDeleteAndSave(duplicateWarning.matchedPurchase.id)}
                   disabled={saving}
-                  className="w-full min-h-11 px-3 rounded-xl bg-accent-500 hover:bg-accent-600 text-text-on-accent text-xs font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm"
+                  className="w-full btn btn-primary"
                 >
                   <Icon name="close" className="w-3.5 h-3.5" />
                   <span>
@@ -331,7 +331,7 @@ export function PurchaseDaySheet({
           <button
             onClick={() => handleSave(false)}
             disabled={saving || overshoot}
-            className="w-full py-2.5 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold disabled:opacity-50"
+            className="w-full btn btn-primary"
           >
             {saving ? "Saving…" : overshoot ? "Total is too low" : "Save this shop"}
           </button>

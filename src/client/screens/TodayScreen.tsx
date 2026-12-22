@@ -23,7 +23,7 @@ type UrgencyGroup = "overdue" | "due" | "due_soon";
 const GROUPS: Record<UrgencyGroup, { label: string; icon: IconName; tone: string; bar: string }> = {
   overdue:  { label: "Overdue",   icon: "alert", tone: "text-status-overdue",  bar: "bg-status-overdue" },
   due:      { label: "Due now",   icon: "clock", tone: "text-status-due",      bar: "bg-status-due" },
-  due_soon: { label: "Coming up", icon: "spark", tone: "text-status-due-soon", bar: "bg-status-due-soon" },
+  due_soon: { label: "Due soon", icon: "spark", tone: "text-status-due-soon", bar: "bg-status-due-soon" },
 };
 
 export function TodayScreen({
@@ -154,7 +154,7 @@ export function TodayScreen({
             <div className="flex gap-2 mt-3">
               <button
                 onClick={() => onNavigate("shopped")}
-                className="flex-1 min-h-11 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold"
+                className="flex-1 btn btn-primary"
               >
                 Yes, tick them off
               </button>
@@ -163,7 +163,7 @@ export function TodayScreen({
                   snooze(Date.now() / 1000);
                   setAskAboutShop(false);
                 }}
-                className="min-h-11 px-4 rounded-xl bg-surface-sunken text-text-secondary text-sm font-medium"
+                className="btn btn-quiet"
               >
                 Not yet
               </button>
@@ -259,18 +259,9 @@ export function TodayScreen({
 
                           <div className="flex-1 min-w-0">
                             <p className="text-base font-medium text-text truncate">{item.name}</p>
-                            <p className="text-xs text-text-tertiary mt-0.5 flex items-center gap-1.5">
-                              {cat && (
-                                <>
-                                  <span>{cat.name}</span>
-                                  <span aria-hidden="true">·</span>
-                                </>
-                              )}
-                              <span className="tabular-nums">
-                                {item.daysSince === null
-                                  ? "never bought"
-                                  : `${item.daysSince}d since last buy`}
-                              </span>
+                            <p className="text-xs text-text-tertiary mt-0.5 truncate">
+                              {cat && `${cat.name} · `}
+                              {item.daysSince === null ? "never bought" : `${item.daysSince}d since last buy`}
                             </p>
                           </div>
 
