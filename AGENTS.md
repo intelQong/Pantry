@@ -171,6 +171,9 @@ stub `globalThis.fetch`.
 - **`wrangler.jsonc` holds the production `database_id`.** It is an identifier, not a credential (using it needs Cloudflare auth). A fork must replace it after creating its own D1
   database — see `docs/DEPLOYMENT.md`.
 - Local D1 state lives in `.wrangler/state/v3/d1`; delete it to reset.
+- **The version in Settings is computed at build time** (`appVersion()` in `vite.config.ts`):
+  `0.1.<commit count> (<short sha>)`. Bump major/minor in `package.json`; never type a
+  version by hand. Build from a full clone: a shallow one falls back to `0.1.0 (<sha>)`.
 
 ---
 
