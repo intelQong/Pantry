@@ -13,8 +13,8 @@ import type { RestockStatus } from "@shared/types";
  */
 const TALLY: Array<{ status: RestockStatus; label: string; bar: string; dot: string }> = [
   { status: "overdue", label: "overdue", bar: "bg-status-overdue", dot: "bg-status-overdue" },
-  { status: "due", label: "due", bar: "bg-status-due", dot: "bg-status-due" },
-  { status: "due_soon", label: "soon", bar: "bg-status-due-soon", dot: "bg-status-due-soon" },
+  { status: "due", label: "due now", bar: "bg-status-due", dot: "bg-status-due" },
+  { status: "due_soon", label: "due soon", bar: "bg-status-due-soon", dot: "bg-status-due-soon" },
   { status: "ok", label: "stocked", bar: "bg-status-ok", dot: "bg-status-ok" },
 ];
 
@@ -34,10 +34,10 @@ export function StatusStrip({ items }: { items: Array<{ status: RestockStatus }>
           ) : null,
         )}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
+      <div className="flex flex-wrap justify-between gap-x-2 gap-y-1">
         {TALLY.map((t, i) =>
           counts[i]! > 0 ? (
-            <span key={t.status} className="flex items-center gap-1.5 text-xs text-text-secondary">
+            <span key={t.status} className="flex items-center gap-1 text-xs text-text-secondary">
               <span className={`w-1.5 h-1.5 rounded-full ${t.dot}`} />
               <span className="numeral font-medium text-text">{counts[i]}</span>
               {t.label}

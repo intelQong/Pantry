@@ -70,7 +70,7 @@ export function AuditLogSheet({
       const data = await api.getAuditLog(150);
       setLogs(data);
     } catch {
-      setError("Failed to load activity logs.");
+      setError("Couldn't load this list.");
     } finally {
       setLoading(false);
     }
@@ -83,26 +83,11 @@ export function AuditLogSheet({
   }, [open, fetchLogs]);
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Activity & System Log">
+    <BottomSheet open={open} onClose={onClose} title="Deleted items">
       <div className="space-y-4">
-        {/* Banner about undeletable audit trail */}
-        <div className="rounded-xl bg-accent-50 p-3.5 flex items-start gap-3">
-          <div className="p-1 rounded-lg text-accent-text shrink-0 mt-0.5">
-            <Icon name="shield" className="w-4 h-4" />
-          </div>
-          <div className="text-xs space-y-1">
-            <p className="font-semibold text-text flex items-center gap-1.5">
-              <span>Immutable Audit Trail</span>
-              <span className="px-1.5 py-0.5 rounded text-[0.6875rem] font-bold bg-accent-500 text-text-on-accent">
-                Undeletable
-              </span>
-            </p>
-            <p className="text-text-secondary leading-relaxed">
-              Every deletion of purchases, items, and records across the household is logged here.
-              These logs cannot be altered or deleted by any user or device.
-            </p>
-          </div>
-        </div>
+        <p className="text-sm text-text-secondary">
+          Everything either of you deletes is listed here. Nobody can change this list.
+        </p>
 
         {/* Toolbar */}
         <div className="flex items-center justify-between px-1">
@@ -122,7 +107,7 @@ export function AuditLogSheet({
 
         {loading && logs.length === 0 ? (
           <div className="py-12 text-center text-text-tertiary text-sm">
-            Loading activity log…
+            Loading…
           </div>
         ) : error ? (
           <div className="py-8 text-center text-danger text-sm" role="alert">

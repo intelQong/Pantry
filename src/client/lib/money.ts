@@ -100,3 +100,7 @@ export function toInputValue(minorUnits: number | null | undefined): string {
   const major = minorUnits / 100;
   return Number.isInteger(major) ? String(major) : major.toFixed(2);
 }
+
+/** What is left of a trip's total once the prices already logged are taken out; null when they exceed it. */
+export const unpricedShare = (total: number, priced: number): number | null =>
+  priced > total ? null : total - priced;

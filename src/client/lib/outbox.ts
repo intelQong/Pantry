@@ -28,6 +28,9 @@ export type OutboxOp = {
       entryId: string;
       qty: number | null;
       priceTotal: number | null;
+      /** When the shop was, if not when it was ticked off. */
+      purchasedAt?: number;
+      autoAdded?: boolean;
     }
   | {
       kind: "skip";
@@ -199,12 +202,14 @@ export function describeRequest(op: OutboxOp): QueuedRequest {
       method: "POST",
       path: `/list/${op.entryId}/bought`,
       body: {
+        purchaseId: op.id,
         // Only send a quantity when one was chosen; otherwise the server falls
         // back to the entry's own qty and then to the item default.
         ...(op.qty !== null ? { qty: op.qty } : {}),
         priceTotal: op.priceTotal,
         // The shop happened when the tap happened, not when the signal came back.
-        purchasedAt: op.createdAt,
+        purchasedAt: op.purchasedAt ?? op.createdAt,
+        ...(op.autoAdded ? { autoAdded: true } : {}),
       },
     };
   }

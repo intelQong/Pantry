@@ -21,6 +21,7 @@ interface PurchaseRow {
   price_total: number | null;
   bought_by: string | null;
   note: string | null;
+  auto_added: number;
 }
 
 function toPurchase(row: PurchaseRow): Purchase {
@@ -33,6 +34,7 @@ function toPurchase(row: PurchaseRow): Purchase {
     priceTotal: row.price_total,
     boughtBy: row.bought_by,
     note: row.note,
+    autoAdded: row.auto_added === 1,
   };
 }
 
@@ -132,6 +134,9 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
     priceTotal?: number | null;
     note?: string | null;
     purchasedAt?: number;
+    autoAdded?: boolean;
+    /** Made by the phone, so the buy can be priced or undone before it has synced. */
+    purchaseId?: string;
   }>();
   if (!isValidPriceTotal(body.priceTotal)) {
     return c.json(
@@ -200,12 +205,12 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
       .first<{ unit: string; default_qty: number }>();
 
     if (item) {
-      purchaseId = crypto.randomUUID();
+      purchaseId = isClientId(body.purchaseId) ? body.purchaseId : crypto.randomUUID();
       const qty = body.qty ?? entry.qty ?? item.default_qty;
       statements.push(
         c.env.DB.prepare(
-          `INSERT INTO purchase (id, household_id, item_id, purchased_at, qty, unit, price_total, bought_by, note)
-           SELECT ?,?,?,?,?,?,?,?,? WHERE ${stillPending}`,
+          `INSERT INTO purchase (id, household_id, item_id, purchased_at, qty, unit, price_total, bought_by, note, auto_added)
+           SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${stillPending}`,
         ).bind(
           purchaseId,
           session.householdId,
@@ -216,6 +221,7 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
           body.priceTotal ?? null,
           session.memberId,
           body.note ?? null,
+          body.autoAdded === true ? 1 : 0,
           id,
           session.householdId,
         ),
@@ -262,7 +268,9 @@ purchases.post("/list/:id/bought", requireMember, async (c) => {
       .first<{ name: string }>();
     // Only a buy that actually resolved the entry gets here, so a double-tap
     // or a retry is never announced twice.
-    if (bought) {
+    // Nor is a shop ticked off days later: it is old news, and being backdated
+    // each item would buzz on its own instead of joining one running summary.
+    if (bought && body.autoAdded !== true) {
       c.executionCtx.waitUntil(
         notifyListActivity(c.env, session.householdId, session.memberId!, "bought", bought.name, now),
       );
@@ -289,7 +297,7 @@ purchases.post("/purchases", requireMember, async (c) => {
   // offline spend could be counted twice in the bill.
   if (isClientId(body.id)) {
     const seen = await c.env.DB.prepare(
-      `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note
+      `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note, auto_added
          FROM purchase WHERE id = ? AND household_id = ?`,
     )
       .bind(body.id, session.householdId)
@@ -395,7 +403,7 @@ purchases.post("/purchases", requireMember, async (c) => {
   }
 
   const row = await c.env.DB.prepare(
-    `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note
+    `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note, auto_added
        FROM purchase WHERE id = ? AND household_id = ?`,
   )
     .bind(id, session.householdId)
@@ -487,7 +495,7 @@ purchases.get("/purchases", requireSession, async (c) => {
   const includeAll = c.req.query("all") === "1" || c.req.query("all") === "true";
 
   const rows = await c.env.DB.prepare(
-    `SELECT p.id, p.item_id, p.purchased_at, p.qty, p.unit, p.price_total, p.bought_by, p.note,
+    `SELECT p.id, p.item_id, p.purchased_at, p.qty, p.unit, p.price_total, p.bought_by, p.note, p.auto_added,
             i.name AS item_name
        FROM purchase p
        JOIN item i ON i.id = p.item_id
@@ -516,7 +524,7 @@ purchases.get("/items/:id/purchases", requireSession, async (c) => {
   }
 
   const rows = await c.env.DB.prepare(
-    `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note
+    `SELECT id, item_id, purchased_at, qty, unit, price_total, bought_by, note, auto_added
        FROM purchase WHERE item_id = ? AND household_id = ?
       ORDER BY purchased_at DESC`,
   )

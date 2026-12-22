@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv, Env } from "./env";
 import { nowSeconds } from "./env";
 import { loadSession } from "./middleware";
-import { runDigestSweep } from "./cron";
+import { runDigestSweep, runForgottenShopSweep } from "./cron";
 import auth from "./routes/auth";
 import items from "./routes/items";
 import list from "./routes/list";
@@ -44,6 +44,9 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
-    await runDigestSweep(env, nowSeconds());
+    const now = nowSeconds();
+    // Settled, not sequential: one sweep failing must not silence the other.
+    const sweeps = await Promise.allSettled([runDigestSweep(env, now), runForgottenShopSweep(env, now)]);
+    for (const s of sweeps) if (s.status === "rejected") console.error("Sweep failed", s.reason);
   },
 };

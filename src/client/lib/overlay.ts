@@ -46,6 +46,15 @@ export function overlayList(list: ListEntry[], queue: OutboxOp[]): ListEntry[] {
   return out;
 }
 
+/** How many things are left to buy, counting adds not sent yet. `list` must already be overlaid. */
+export function countToBuy(list: ListEntry[], queue: OutboxOp[]): number {
+  const known = new Set(list.flatMap((e) => [e.id, e.clientId]));
+  const unsent = queue.filter((op) => op.kind === "add" && !known.has(op.id));
+  const gone = (id: string) =>
+    queue.some((op) => ((op.kind === "buy" || op.kind === "skip") && op.entryId === id) || target(op, "DELETE", "list") === id);
+  return list.length + unsent.filter((op) => !gone(op.id)).length;
+}
+
 /** Purchases the queue will create: spends logged, and list entries ticked off. */
 function pendingPurchases(
   queue: OutboxOp[],
@@ -57,7 +66,7 @@ function pendingPurchases(
     id: string,
     itemId: string | null,
     name: string | null,
-    rest: { purchasedAt: number; qty?: number | null; unit?: string; priceTotal?: number | null; note?: string | null },
+    rest: { purchasedAt: number; qty?: number | null; unit?: string; priceTotal?: number | null; note?: string | null; autoAdded?: boolean },
   ) => {
     const item = itemId
       ? items.find((i) => i.id === itemId)
@@ -73,6 +82,7 @@ function pendingPurchases(
       priceTotal: rest.priceTotal ?? null,
       boughtBy: null,
       note: rest.note ?? null,
+      autoAdded: rest.autoAdded ?? false,
     });
   };
 
@@ -86,7 +96,8 @@ function pendingPurchases(
       const added = add?.kind === "add" ? add : null;
       if (!entry && !added) continue;
       push(op.id, entry?.itemId ?? added?.itemId ?? null, entry?.displayName ?? added?.customName ?? null, {
-        purchasedAt: op.createdAt,
+        purchasedAt: op.purchasedAt ?? op.createdAt,
+        autoAdded: op.autoAdded,
         qty: op.qty ?? entry?.qty,
         priceTotal: op.priceTotal,
       });

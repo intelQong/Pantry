@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatMoney, parseMoney, toInputValue, allocateTotal } from "../src/client/lib/money";
+import { formatMoney, parseMoney, toInputValue, allocateTotal, unpricedShare } from "../src/client/lib/money";
 
 /**
  * Every amount in the app is an integer count of poisha. These are the only
@@ -145,5 +145,14 @@ describe("allocateTotal", () => {
 
   it("gives a single unpinned item the whole remainder", () => {
     expect(allocateTotal(1000, ["a"], {})).toEqual({ a: 1000 });
+  });
+});
+
+describe("unpricedShare", () => {
+  it("logs only what the item prices have not", () => {
+    expect(unpricedShare(96500, 0)).toBe(96500);
+    expect(unpricedShare(96500, 20000)).toBe(76500);
+    expect(unpricedShare(20000, 20000)).toBe(0);
+    expect(unpricedShare(10000, 20000)).toBeNull();
   });
 });

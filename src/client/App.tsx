@@ -15,7 +15,6 @@ import { LoginScreen } from "./screens/LoginScreen";
 import { ProfilePickScreen } from "./screens/ProfilePickScreen";
 import { TodayScreen } from "./screens/TodayScreen";
 import { ListScreen } from "./screens/ListScreen";
-import { ShopModeScreen } from "./screens/ShopModeScreen";
 import { PantryScreen } from "./screens/PantryScreen";
 import { UtilitiesScreen } from "./screens/UtilitiesScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
@@ -164,10 +163,10 @@ export function App() {
                 state.members.find((m) => m.id === state.memberId)?.name ?? "there"
               }
               onNavigate={navigate}
+              shopped={route.shopped === true}
             />
           )}
-          {route.page === "list" && <ListScreen categories={categories} navigate={navigate} />}
-          {route.page === "shop" && <ShopModeScreen categories={categories} navigate={navigate} />}
+          {route.page === "list" && <ListScreen categories={categories} />}
           {route.page === "inventory" && <PantryScreen categories={categories} />}
           {route.page === "utilities" && <UtilitiesScreen categories={categories} />}
           {route.page === "stats" && <InsightsScreen categories={categories} navigate={navigate} />}

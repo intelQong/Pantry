@@ -10,7 +10,7 @@ A shared restock app for a household. Pantry learns how fast you use each staple
 before it runs out, and keeps one shopping list in sync on every phone, including offline in the shop.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-339%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
+[![Tests](https://img.shields.io/badge/tests-353%20passing-2ea44f?style=flat-square&logo=vitest&logoColor=white)](#-testing)
 [![Test and deploy](https://github.com/intelQong/Pantry/actions/workflows/deploy.yml/badge.svg)](https://github.com/intelQong/Pantry/actions/workflows/deploy.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
@@ -21,9 +21,11 @@ before it runs out, and keeps one shopping list in sync on every phone, includin
 
 <br />
 
-| Today | Shopping List | Inventory | Stats |
-| :---: | :---: | :---: | :---: |
-| <img src="screenshots/home.png" alt="Today screen" width="200" /> | <img src="screenshots/list.png" alt="Shopping List screen" width="200" /> | <img src="screenshots/inventory.png" alt="Inventory screen" width="200" /> | <img src="screenshots/insights.png" alt="Stats screen" width="200" /> |
+| Today | Shopping list, mid-shop | Inventory |
+| :---: | :---: | :---: |
+| <img src="screenshots/home.png" alt="Today screen: counts to buy, running low, stocked and bills due, then what is running low" width="240" /> | <img src="screenshots/list.png" alt="Shopping list with three items ticked off, prices beside them and a Done shopping button" width="240" /> | <img src="screenshots/inventory.png" alt="Inventory screen: each item as a jar that empties as it runs out" width="240" /> |
+| **Stats** | **Bills** | **Dark mode** |
+| <img src="screenshots/insights.png" alt="Stats screen: spending by month" width="240" /> | <img src="screenshots/bills.png" alt="Bills screen: the grocery bill due this month, the running one, and utilities" width="240" /> | <img src="screenshots/home-dark.png" alt="Today screen in dark mode" width="240" /> |
 
 </div>
 
@@ -90,9 +92,9 @@ timezone and outside their own quiet hours.
 Anyone can add to it. Everyone else is told when something is added or bought, and a
 whole shop is rolled into one running notification.
 
-#### 🏬 Shop Mode
-A full-screen store view in aisle order, with large tap targets, an optional price per
-item and a running total. The screen stays awake.
+#### ✅ Tick as you shop
+The list is in aisle order with large tick circles. Add a price to anything you tick, tap
+again to undo, and log the trip's total at the end. The screen stays awake while you shop.
 
 </td>
 <td width="50%" valign="top">
@@ -111,7 +113,7 @@ and wifi are paid up front, so they never count towards spending or the grocery 
 because it lasts as long as it lasts.
 
 #### 🥫 Product icons and audit trail
-Every item gets a monochrome icon picked from its name ("Masoor Dal" and "moong dal"
+Every item gets an icon picked from its name, on its category's colour ("Masoor Dal" and "moong dal"
 both show lentils). Every past shop can be corrected afterwards, and every deletion is
 recorded in an append-only log.
 
@@ -218,7 +220,7 @@ in application code.
 |---|---|
 | **Runtime** | Cloudflare Workers |
 | **API** | Hono 4 |
-| **Database** | Cloudflare D1 (SQLite), with 13 versioned migrations |
+| **Database** | Cloudflare D1 (SQLite), with 14 versioned migrations |
 | **Client** | React 19, TypeScript, Vite, Tailwind CSS 4, styled to Apple's iOS Human Interface Guidelines |
 | **Push** | Web Push via `web-push-neo` (`aes128gcm` with VAPID) |
 | **Tests** | Vitest 4 with `@cloudflare/vitest-pool-workers`, running a real Worker against a real D1 |
@@ -344,8 +346,8 @@ npm test && npm run typecheck
 ```
 
 ```text
- Test Files  24 passed (24)
-      Tests  339 passed (339)
+ Test Files  25 passed (25)
+      Tests  353 passed (353)
 ```
 
 The tests run inside a **real Worker runtime against a real D1 database**, not mocks.
@@ -426,7 +428,7 @@ pantry/
 │   │   ├── auth.ts        Signed cookie for the picked profile
 │   │   └── routes/        auth, items, list, purchases, insights, push, audit
 │   └── client/
-│       ├── screens/       Today, Shopping List, Shop Mode, Inventory, Stats, History, Bills, Settings
+│       ├── screens/       Today, Shopping list, Inventory, Stats, History, Bills, Settings
 │       ├── components/    Sheets, tab bar, jars, offline outbox, banners
 │       └── lib/           Money, offline queue and cache, date grouping, formatting
 ├── test/                  One file per area, each against an isolated D1

@@ -1,6 +1,6 @@
 // What a screen shows offline: the last server copy with the queue replayed on it.
 import { describe, it, expect } from "vitest";
-import { overlayItems, overlayList, overlayPurchases } from "../src/client/lib/overlay";
+import { countToBuy, overlayItems, overlayList, overlayPurchases } from "../src/client/lib/overlay";
 import type { OutboxOp } from "../src/client/lib/outbox";
 import type { ItemWithStatus, ListEntry, PurchaseWithItem } from "../src/shared/types";
 
@@ -23,7 +23,7 @@ const entry: ListEntry = {
 };
 const past: PurchaseWithItem = {
   id: "p1", itemId: "milk", itemName: "Milk", purchasedAt: NOW - 5 * DAY, qty: 1, unit: "litre",
-  priceTotal: 9000, boughtBy: null, note: null,
+  priceTotal: 9000, boughtBy: null, note: null, autoAdded: false,
 };
 const items = (queue: OutboxOp[], stale = false) => overlayItems([milk], queue, [entry], null, NOW, stale);
 
@@ -36,6 +36,17 @@ describe("overlay", () => {
   it("removes and re-quantifies list rows", () => {
     expect(overlayList([entry], [call("DELETE", "/list/e1")])).toEqual([]);
     expect(overlayList([entry], [call("PATCH", "/list/e1", { qty: 5 })])[0]!.qty).toBe(5);
+  });
+
+  it("counts what is left to buy, including adds not sent yet", () => {
+    const add = (id: string): OutboxOp => ({ kind: "add", id, ...base, itemId: null, customName: id, qty: null });
+    const count = (list: ListEntry[], queue: OutboxOp[]) => countToBuy(overlayList(list, queue), queue);
+    expect(count([entry], [])).toBe(1);
+    expect(count([entry], [add("a"), add("b")])).toBe(3);
+    // Sent, but the queue has not been cleared yet: one row, not two.
+    expect(count([{ ...entry, clientId: "a" }], [add("a")])).toBe(1);
+    expect(count([entry], [add("a"), call("DELETE", "/list/a")])).toBe(1);
+    expect(count([entry], [{ kind: "skip", id: "s", ...base, entryId: "e1" }])).toBe(0);
   });
 
   it("counts a buy: off the list, restocked, and in the spending", () => {

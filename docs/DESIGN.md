@@ -37,7 +37,7 @@ recording, and customizable throughout.
 Ticking an item off the shop list is the only data entry:
 
 ```
-tick in Shop Mode
+tick on the shop list
   → purchase row written (qty, optional price, who bought it)
   → item.last_purchased_at updated
   → restock interval relearned from history
@@ -97,9 +97,11 @@ already handled is how you train someone to ignore notifications.
 ## Screens
 
 - **Today** — what's due, grouped by urgency; one tap adds to the shop list.
-- **Shop list** — the shared next-visit list; either person adds.
-- **Shop Mode** — the store view: big tap targets, aisle order, screen kept awake,
-  running total. The frontend's showcase piece.
+- **Shopping list** — one shared screen for planning and shopping, in aisle order. Ticking an item
+  buys it; the row stays put, struck through, with an optional price, and ticking again
+  undoes it. "Done shopping" asks for the trip's total and logs only the part the item
+  prices have not. The screen stays awake once something is ticked. (There was a separate
+  Shop Mode until December 2026; having to enter it was one more thing to forget.)
 - **Pantry** — all items, editable.
 - **Insights** — consumption rhythm, monthly spend, spend by category, price trend.
 - **Settings** — profile, notification rules, categories/aisle order, appearance.

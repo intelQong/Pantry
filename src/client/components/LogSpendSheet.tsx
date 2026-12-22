@@ -22,6 +22,7 @@ export function LogSpendSheet({
   items,
   defaultDate,
   existingPurchases = [],
+  onShoppingTrip,
 }: {
   open: boolean;
   onClose: () => void;
@@ -29,6 +30,8 @@ export function LogSpendSheet({
   items: ItemWithStatus[];
   defaultDate?: string;
   existingPurchases?: PurchaseWithItem[];
+  /** Hands over to ticking the list off, keeping the day and amount typed so far. */
+  onShoppingTrip: (day: string, total: number | null) => void;
 }) {
   const today = useMemo(() => epochSecondsToDateInput(Date.now() / 1000), []);
   const yesterday = useMemo(
@@ -176,7 +179,7 @@ export function LogSpendSheet({
   );
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Log spending">
+    <BottomSheet open={open} onClose={onClose} title="Log spend">
       <div className="space-y-4 pt-1">
         {/* Date -------------------------------------------------------- */}
         <div>
@@ -214,7 +217,7 @@ export function LogSpendSheet({
             min={`${minDate}T00:00`}
             max={epochSecondsToDateTimeInput(Date.now() / 1000)}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
+            className="field"
           />
         </div>
 
@@ -235,8 +238,8 @@ export function LogSpendSheet({
                 setShowItemSuggestions(true);
               }}
               onFocus={() => setShowItemSuggestions(true)}
-              placeholder="Search staple or type item name (optional)..."
-              className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400 pr-10"
+              placeholder="Search or type a name"
+              className="field pr-10"
             />
             {selectedItem ? (
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -311,6 +314,16 @@ export function LogSpendSheet({
           />
         </div>
 
+        {!query.trim() && (
+          <button
+            type="button"
+            onClick={() => onShoppingTrip(day, price)}
+            className="min-h-11 text-sm font-medium text-accent-text"
+          >
+            This was a shopping trip: tick off my list
+          </button>
+        )}
+
         {/* Quantity & Unit -------------------------------------------- */}
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -324,7 +337,7 @@ export function LogSpendSheet({
               step="any"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
-              className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
+              className="field"
             />
           </div>
 
@@ -337,7 +350,7 @@ export function LogSpendSheet({
               id="spend-unit" value={unitShown}
               onChange={(e) => setUnit(e.target.value)}
               placeholder="pcs, kg..."
-              className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400"
+              className="field"
             />
           </div>
         </div>
@@ -352,7 +365,7 @@ export function LogSpendSheet({
             id="spend-note" value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g. Local shop, bazaar, brand..."
-            className="w-full min-h-11 bg-surface-sunken border border-border-subtle rounded-xl px-3 py-2 text-sm text-text outline-none focus:border-accent-400 placeholder:text-text-tertiary"
+            className="field"
           />
         </div>
 
@@ -383,15 +396,15 @@ export function LogSpendSheet({
                 <button
                   type="button"
                   onClick={() => setDuplicateWarning(null)}
-                  className="min-h-11 px-3 rounded-xl border border-border-subtle bg-surface hover:bg-surface-sunken text-xs font-medium text-text-secondary hover:text-text transition-colors"
+                  className="btn btn-quiet"
                 >
-                  Cancel (edit)
+                  Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSave(true)}
                   disabled={saving}
-                  className="min-h-11 px-3 rounded-xl bg-accent-500 hover:bg-accent-600 text-text-on-accent text-xs font-semibold transition-colors disabled:opacity-50"
+                  className="btn btn-primary"
                 >
                   {saving ? "Saving…" : "Log anyway"}
                 </button>
@@ -402,9 +415,9 @@ export function LogSpendSheet({
               type="button"
               onClick={() => handleSave(false)}
               disabled={saving || price === null || price <= 0}
-              className="w-full min-h-12 py-3 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold hover:bg-accent-600 active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-sm"
+              className="w-full btn btn-primary"
             >
-              {saving ? "Saving…" : "Save spending"}
+              {saving ? "Saving…" : "Save"}
             </button>
           )}
         </div>

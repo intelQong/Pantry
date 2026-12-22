@@ -16,20 +16,15 @@ export function Shell({
     [navigate],
   );
 
-  // Shop mode is full-screen, no shell chrome
-  if (route.page === "shop") {
-    return <>{children}</>;
-  }
-
   return (
     <div className="flex flex-col min-h-dvh bg-surface">
       {/* The notch and the tab bar are cleared here, once, so no screen can
-          forget either: the tab bar is 3.25rem plus the home-indicator inset. */}
+          forget either: --tab-bar-clear in index.css. */}
       <main
         // A new key per tab, so each tab's screen fades in as it opens.
         key={route.page}
         className="flex-1 safe-top animate-screen-in"
-        style={{ paddingBottom: "calc(4.25rem + env(safe-area-inset-bottom, 0px))" }}
+        style={{ paddingBottom: "calc(var(--tab-bar-clear) + 0.5rem)" }}
       >
         {children}
       </main>

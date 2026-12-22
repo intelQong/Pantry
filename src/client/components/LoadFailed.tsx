@@ -26,7 +26,7 @@ export function LoadFailed({ offline, onRetry }: { offline: boolean; onRetry: ()
       action={
         <button
           onClick={onRetry}
-          className="px-5 py-2 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold"
+          className="btn btn-primary"
         >
           Try again
         </button>

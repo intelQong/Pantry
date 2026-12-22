@@ -72,7 +72,7 @@ export function HistoryScreen({
         <EmptyState
           icon="clock"
           title="No shops recorded yet"
-          subtitle="Tick things off in Shop Mode and every trip shows up here, by date."
+          subtitle="Tick things off your list and every trip shows up here, by date."
         />
       </div>
     );
@@ -128,6 +128,9 @@ export function HistoryScreen({
                       <span className="flex-1 min-w-0">
                         <span className="block text-base font-medium text-text truncate">{p.itemName}</span>
                         <span className="block text-xs text-text-tertiary">{formatQty(p.qty, p.unit)}</span>
+                        {p.autoAdded && (
+                          <span className="block text-xs text-text-secondary">Automatically added</span>
+                        )}
                       </span>
                       <span className="shrink-0 text-sm font-medium text-text tabular-nums">
                         {p.priceTotal !== null ? formatMoney(p.priceTotal) : <span className="text-text-tertiary">—</span>}

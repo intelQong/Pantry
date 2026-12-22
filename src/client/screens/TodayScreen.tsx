@@ -9,6 +9,8 @@ import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { useToast } from "../components/Toast";
 import { useOutbox } from "../components/Outbox";
 import { isOffline } from "../lib/cache";
+import { hasForgottenShop, isSnoozed, snooze } from "../lib/forgottenShop";
+import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { pickSplash, greeting } from "../lib/splashes";
 
 type UrgencyGroup = "overdue" | "due" | "due_soon";
@@ -21,21 +23,24 @@ type UrgencyGroup = "overdue" | "due" | "due_soon";
 const GROUPS: Record<UrgencyGroup, { label: string; icon: IconName; tone: string; bar: string }> = {
   overdue:  { label: "Overdue",   icon: "alert", tone: "text-status-overdue",  bar: "bg-status-overdue" },
   due:      { label: "Due now",   icon: "clock", tone: "text-status-due",      bar: "bg-status-due" },
-  due_soon: { label: "Coming up", icon: "spark", tone: "text-status-due-soon", bar: "bg-status-due-soon" },
+  due_soon: { label: "Due soon", icon: "spark", tone: "text-status-due-soon", bar: "bg-status-due-soon" },
 };
 
 export function TodayScreen({
   categories,
   memberName,
   onNavigate,
+  shopped,
 }: {
   categories: Category[];
   memberName: string;
   onNavigate: (path: string) => void;
+  shopped: boolean;
 }) {
   const [items, setItems] = useState<ItemWithStatus[]>([]);
   const [dueUtilities, setDueUtilities] = useState<ItemWithStatus[]>([]);
   const [listCount, setListCount] = useState(0);
+  const [askAboutShop, setAskAboutShop] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   const [adding, setAdding] = useState<Set<string>>(new Set());
@@ -55,6 +60,8 @@ export function TodayScreen({
       setItems(api.todayFrom(allItems));
       setDueUtilities(allItems.filter((i) => i.isUtility && i.status !== "ok"));
       setListCount(list.length);
+      const now = Date.now() / 1000;
+      setAskAboutShop(hasForgottenShop(list, now) && !isSnoozed(now));
     } catch (err) {
       // Offline with nothing saved yet, or the server erroring. Either way an
       // empty screen would claim the pantry is empty.
@@ -137,6 +144,32 @@ export function TodayScreen({
           <SummaryTile icon="box" tint="bg-vivid-green" count={total - urgent.length} label="Stocked" onClick={() => onNavigate("inventory")} />
           <SummaryTile icon="zap" tint="bg-vivid-purple" count={dueUtilities.length} label="Bills due" onClick={() => onNavigate("utilities")} />
         </div>
+
+        {askAboutShop && (
+          <section className="card p-4">
+            <h2 className="text-base font-semibold text-text">Did you go shopping?</h2>
+            <p className="text-sm text-text-secondary mt-0.5">
+              Some things have been on your list for a while. Tick off what you bought.
+            </p>
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => onNavigate("shopped")}
+                className="flex-1 btn btn-primary"
+              >
+                Yes, tick them off
+              </button>
+              <button
+                onClick={() => {
+                  snooze(Date.now() / 1000);
+                  setAskAboutShop(false);
+                }}
+                className="btn btn-quiet"
+              >
+                Not yet
+              </button>
+            </div>
+          </section>
+        )}
 
         {total === 0 && (
           <section className="card p-4 text-sm text-text-secondary">
@@ -226,18 +259,9 @@ export function TodayScreen({
 
                           <div className="flex-1 min-w-0">
                             <p className="text-base font-medium text-text truncate">{item.name}</p>
-                            <p className="text-xs text-text-tertiary mt-0.5 flex items-center gap-1.5">
-                              {cat && (
-                                <>
-                                  <span>{cat.name}</span>
-                                  <span aria-hidden="true">·</span>
-                                </>
-                              )}
-                              <span className="tabular-nums">
-                                {item.daysSince === null
-                                  ? "never bought"
-                                  : `${item.daysSince}d since last buy`}
-                              </span>
+                            <p className="text-xs text-text-tertiary mt-0.5 truncate">
+                              {cat && `${cat.name} · `}
+                              {item.daysSince === null ? "never bought" : `${item.daysSince}d since last buy`}
                             </p>
                           </div>
 
@@ -270,6 +294,8 @@ export function TodayScreen({
           </section>
         )}
       </div>
+
+      {shopped && <ForgottenShopSheet onClose={() => onNavigate("today")} onSaved={load} />}
     </div>
   );
 }

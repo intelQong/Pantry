@@ -112,9 +112,9 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
         </button>
       </header>
 
-      {items.length > 0 && (
+      {items.some(api.isTracked) && (
         <div className="card mx-4 mb-4 p-4">
-          <StatusStrip items={items} />
+          <StatusStrip items={items.filter(api.isTracked)} />
         </div>
       )}
 
@@ -150,9 +150,9 @@ export function PantryScreen({ categories }: { categories: Category[] }) {
             !search && (
               <button
                 onClick={() => setShowAdd(true)}
-                className="px-5 py-2 rounded-xl bg-accent-500 text-text-on-accent text-sm font-semibold"
+                className="btn btn-primary"
               >
-                Add Item
+                Add item
               </button>
             )
           }

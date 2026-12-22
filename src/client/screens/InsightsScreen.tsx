@@ -11,6 +11,7 @@ import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
 import { groupByDay, groupByWeek, groupByMonth, formatWhen } from "../lib/utilities";
 import { LogSpendSheet } from "../components/LogSpendSheet";
+import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/ConfirmSheet";
 
@@ -41,6 +42,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [expandedPeriod, setExpandedPeriod] = useState<string | null>(null);
   const [logSpendOpen, setLogSpendOpen] = useState(false);
+  const [trip, setTrip] = useState<{ day: string; total: number | null } | null>(null);
   const [logSpendDate, setLogSpendDate] = useState<string | undefined>(undefined);
 
   const { toast } = useToast();
@@ -107,6 +109,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
 
     return {
       active,
+      tracked: active.filter(api.isTracked).length,
       basket,
       priced,
       estimate: priced.reduce((sum, i) => sum + (i.defaultPrice ?? 0), 0),
@@ -208,7 +211,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
         <div>
           <h1 className="screen-title">Stats</h1>
           <p className="text-sm text-text-secondary mt-1">
-            {stats.active.length} tracked · {data.totalPurchases}{" "}
+            {stats.tracked} tracked · {data.totalPurchases}{" "}
             {data.totalPurchases === 1 ? "purchase" : "purchases"} logged
           </p>
         </div>
@@ -231,9 +234,9 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
               <Icon name="clock" className="w-4 h-4" strokeWidth={1.8} />
             </span>
             <div>
-              <span className="block text-xs font-semibold text-text">Trip history</span>
+              <span className="block text-xs font-semibold text-text">History</span>
               <span className="block text-[0.6875rem] text-text-tertiary mt-0.5">
-                View and edit past shops by date
+                See and edit past shops by date
               </span>
             </div>
           </div>
@@ -271,7 +274,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
 
           {!data.hasData || (detailedPeriods.length === 0 && data.totalSpend === 0) ? (
             <p className="text-sm text-text-secondary">
-              Nothing recorded yet. Tick an item off in Shop Mode and add what you paid —
+              Nothing recorded yet. Tick an item off on the list and add what you paid —
               that's what fills this in.
             </p>
           ) : data.totalSpend === 0 ? (
@@ -592,7 +595,20 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
         items={items ?? []}
         defaultDate={logSpendDate}
         existingPurchases={purchases}
+        onShoppingTrip={(day, total) => {
+          setLogSpendOpen(false);
+          setTrip({ day, total });
+        }}
       />
+
+      {trip && (
+        <ForgottenShopSheet
+          initialDay={trip.day}
+          initialTotal={trip.total}
+          onClose={() => setTrip(null)}
+          onSaved={load}
+        />
+      )}
     </div>
   );
 }

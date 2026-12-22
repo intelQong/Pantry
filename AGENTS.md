@@ -67,7 +67,7 @@ src/worker/
   middleware.ts            loadSession / requireSession / requireMember
   restock.ts               The engine: status, median learning, timezone helpers
   push.ts                  Web Push delivery + dead-subscription pruning
-  cron.ts                  Hourly digest sweep
+  cron.ts                  Hourly sweeps: restock digest, and "Did you go shopping?" at 20:00
   audit.ts                 auditStatement(): the one audit_log writer
   routes/                  auth.ts, items.ts, list.ts, purchases.ts, insights.ts, push.ts, audit.ts
 test/                      One file per area; each gets an isolated D1
@@ -89,6 +89,9 @@ test/                      One file per area; each gets an isolated D1
   Deleting cascades to purchases; `audit_log` keeps a JSON snapshot of what went.
 - Destructive routes sit behind `requireMember` and write their audit row via
   `auditStatement` (`src/worker/audit.ts`) in the same batch as the DELETE.
+- `purchase.auto_added = 1` marks a buy ticked off late from "Did you go shopping?"
+  (`ForgottenShopSheet`; rules in `src/client/lib/forgottenShop.ts`, shared with the cron).
+  Its items carry no price: the trip's total is one "General expense" purchase.
 - Validators live once: `isValidQty` / `isValidPriceTotal` in `routes/purchases.ts`.
 - Item names match **case-insensitively** wherever a typed name is resolved to an item.
 
@@ -102,7 +105,7 @@ test/                      One file per area; each gets an isolated D1
 3. **Buying must stay idempotent.** In `POST /list/:id/bought`, every write is guarded
    by `EXISTS (... status = 'pending')` and the status flip is ordered **last**, so the
    guards still see `pending` inside D1's batch transaction. This is not stylistic:
-   before it existed, a double-tap in Shop Mode or a retry on flaky shop wifi wrote two
+   before it existed, a double-tap on the list or a retry on flaky shop wifi wrote two
    purchase rows, which silently corrupts both the learned interval and the spend
    totals — and nothing downstream can distinguish that from genuinely buying rice
    twice. See the three regression tests in `test/list.test.ts`.

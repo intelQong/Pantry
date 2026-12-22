@@ -115,7 +115,6 @@
   --animate-spin: spin 0.7s linear infinite;
   --animate-spin-slow: spin 1.6s linear infinite;
   --animate-screen-in: screen-in 0.22s var(--ease-smooth) backwards;
-  --animate-tab-pop: tab-pop 0.4s var(--ease-spring);
 }
 
 /* ------------------------------------------------------------------ */
@@ -131,11 +130,10 @@
 @keyframes spin       { to { transform: rotate(360deg); } }
 /* Opacity only, on purpose. A transform on <main>, even mid-animation, makes it
    the containing block for every position:fixed thing inside a screen -- the
-   Shop Mode button, sheets -- and they would jump for the length of it. iOS
+   Done shopping button, sheets -- and they would jump for the length of it. iOS
    doesn't slide between tabs either. */
 @keyframes screen-in  { from { opacity: 0; } }
 @keyframes row-in     { from { opacity: 0; transform: translateY(0.3rem); } }
-@keyframes tab-pop    { 0% { transform: scale(1); } 35% { transform: scale(0.84); } 70% { transform: scale(1.08); } 100% { transform: scale(1); } }
 
 /* ------------------------------------------------------------------ */
 /* Dark mode: iOS dark appearance. True black page, elevated greys.    */
@@ -280,34 +278,32 @@ body { margin: 0; min-height: 100dvh; overscroll-behavior: none; }
 }
 
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* The floating tab bar. Everything that must clear it uses --tab-bar-clear, so
+   its size is set here and nowhere else. On a phone with a home indicator the
+   bar tucks into that inset instead of sitting a full gap above it. */
+:root {
+  --tab-bar-height: 3.75rem;
+  --tab-bar-gap: max(0.625rem, calc(env(safe-area-inset-bottom, 0px) - 0.75rem));
+  --tab-bar-clear: calc(var(--tab-bar-height) + var(--tab-bar-gap) + 0.5rem);
+}
+
+/* Content fades out behind the bar, rather than showing in the gap below it. */
+.tab-bar {
+  height: var(--tab-bar-clear);
+  padding: 0.5rem 0.75rem var(--tab-bar-gap);
+  background: linear-gradient(to top, var(--color-surface) 45%, transparent);
+}
+
 .safe-top    { padding-top: env(safe-area-inset-top, 0px); }
 
 /* While the sync banner is up it is the thing under the notch, so the screen
    below it must not clear the notch a second time. */
 body:has(.sync-banner) .safe-top:not(.sync-banner) { padding-top: 0; }
 
-/* A sticky header of a full-screen page sticks below the banner, not under it. */
-.below-banner { top: 0; }
-body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-top, 0px)); }
-
 /* ------------------------------------------------------------------ */
 /* Components                                                          */
 /* ------------------------------------------------------------------ */
-
-/* The tab bar: the iOS bar material, translucent over scrolling content.
-   The colour carries an alpha, so it cannot come from a token and is
-   restated for each theme path. */
-.glass {
-  background: rgb(249 249 249 / 0.94);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) .glass { background: rgb(22 22 22 / 0.9); }
-}
-
-.dark .glass { background: rgb(22 22 22 / 0.9); }
 
 .font-display {
   font-family: var(--font-display);
@@ -410,6 +406,30 @@ body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-t
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
   }
+  /* Every button that does something: one shape and height, two weights. One
+     primary per view; everything beside it is quiet. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.875rem;
+    padding: 0.5rem 1.125rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    border-radius: var(--radius-xl);
+    transition: background-color 0.15s, opacity 0.15s;
+  }
+  .btn:active { opacity: 0.7; }
+  .btn:disabled { opacity: 0.5; pointer-events: none; }
+  .btn-primary { background: var(--color-accent-500); color: var(--color-text-on-accent); }
+  .btn-quiet { background: var(--color-surface-sunken); color: var(--color-text); }
+  @media (hover: hover) {
+    .btn-primary:hover { background: var(--color-accent-600); }
+    .btn-quiet:hover { background: var(--color-border-subtle); }
+  }
+
   .field::placeholder { color: var(--color-text-tertiary); }
 
   /* An icon-only button: 44pt wide as well as tall. */
@@ -437,7 +457,6 @@ body:has(.sync-banner) .below-banner { top: calc(2.25rem + env(safe-area-inset-t
     --animate-slide-down: fade-out 0.15s var(--ease-smooth);
     --animate-pop: fade-in 0.2s var(--ease-smooth);
     --animate-check: fade-in 0.2s var(--ease-smooth);
-    --animate-tab-pop: none;
     --animate-spin: pulse-soft 2s ease-in-out infinite;
     --animate-spin-slow: pulse-soft 2s ease-in-out infinite;
   }

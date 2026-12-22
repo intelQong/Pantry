@@ -4,7 +4,7 @@ import type { ListEntry, Category, Item } from "@shared/types";
 import * as api from "../api";
 import { Icon } from "../components/Icon";
 import { suggest } from "../lib/catalog";
-import { parseQty } from "../lib/numbers";
+import { formatMoney } from "../lib/money";
 import { isOffline } from "../lib/cache";
 import type { OutboxOp } from "../lib/outbox";
 import { formatQty, unitFor } from "../lib/units";
@@ -14,14 +14,26 @@ import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
 import { useToast } from "../components/Toast";
 import { useOutbox } from "../components/Outbox";
+import { PriceInput } from "../components/PriceInput";
+import { ListEntrySheet } from "../components/ListEntrySheet";
+import { FinishShopSheet } from "../components/FinishShopSheet";
 
-export function ListScreen({
-  categories,
-  navigate,
-}: {
-  categories: Category[];
-  navigate: (path: string) => void;
-}) {
+/** Something ticked off on this trip. Already recorded; kept to price it, undo it and add it up. */
+interface Ticked {
+  entry: ListEntry;
+  purchaseId: string;
+  price: number | null;
+  at: number;
+}
+
+// Outside the component, so looking at another tab mid-shop does not lose the
+// trip. ponytail: memory only, so a restart forgets the struck-through rows (not
+// the purchases); save it if that turns out to matter.
+let trip: Ticked[] = [];
+/** A trip nobody finished is over by now. */
+const TRIP_SECONDS = 4 * 3600;
+
+export function ListScreen({ categories }: { categories: Category[] }) {
   const [entries, setEntries] = useState<ListEntry[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +41,17 @@ export function ListScreen({
   const [query, setQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const { toast } = useToast();
-  const { online, queue, syncing, queueAdd, cancelQueued } = useOutbox();
+  const { online, queue, syncing, queueAdd, queueBuy, cancelQueued, hasQueuedResolution } = useOutbox();
+  const [ticked, setTickedState] = useState<Ticked[]>(() => {
+    trip = trip.filter((t) => Date.now() / 1000 - t.at < TRIP_SECONDS);
+    return trip;
+  });
+  const setTicked = useCallback((next: (prev: Ticked[]) => Ticked[]) => {
+    trip = next(trip);
+    setTickedState(trip);
+  }, []);
+  const [editing, setEditing] = useState<ListEntry | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const unitOf = (e: ListEntry) =>
@@ -85,7 +107,8 @@ export function ListScreen({
   // Run through the overlay, so editing or removing one before it syncs shows.
   const pendingAdds = overlayList(queued, queue);
 
-  const allEntries = [...entries, ...pendingAdds];
+  const tickedById = new Map(ticked.map((t) => [t.entry.id, t]));
+  const allEntries = [...entries, ...pendingAdds].filter((e) => !tickedById.has(e.id));
 
   // A row is still unsent while the add that created it is in the queue. Keyed
   // on the operation id rather than on which list the row came from, because an
@@ -218,12 +241,73 @@ export function ListScreen({
     [query, queueAdd, showOptimistically, toast, absorbDuplicate],
   );
 
-  /** Commits the quantity typed on a row. Blank clears it back to unspecified. */
+  // The screen dims and locks in a pocket otherwise. Only once something has
+  // been ticked: until then this is planning, not shopping.
+  const shopping = ticked.length > 0;
+  useEffect(() => {
+    if (!shopping) return;
+    let lock: WakeLockSentinel | null = null;
+    let over = false;
+    // Not supported or refused is fine: the phone just dims as usual.
+    navigator.wakeLock?.request("screen").then((l) => {
+      if (over) l.release();
+      else lock = l;
+    }, () => {});
+    return () => {
+      over = true;
+      lock?.release().catch(() => {});
+    };
+  }, [shopping]);
+
+  /**
+   * Ticks something off: bought, now. The row lands struck through where it is,
+   * so nothing moves under a thumb about to tick the next one. The price can
+   * follow, because the purchase's id is known before it has synced.
+   */
+  const handleTick = (entry: ListEntry) => {
+    if (hasQueuedResolution(entry.id)) return;
+    const purchaseId = queueBuy(entry.id, entry.qty, null);
+    setTicked((prev) => [...prev, { entry, purchaseId, price: null, at: Date.now() / 1000 }]);
+  };
+
+  const handleUntick = async ({ entry, purchaseId }: Ticked) => {
+    const forget = () => setTicked((prev) => prev.filter((t) => t.purchaseId !== purchaseId));
+    // Not sent yet, so there is nothing to undo but the queue.
+    if (queue.some((op) => op.id === purchaseId) && !syncing) {
+      cancelQueued(purchaseId);
+      forget();
+      setEntries((prev) => (prev.some((e) => e.id === entry.id) || isPending(entry.id) ? prev : [...prev, entry]));
+      return;
+    }
+    try {
+      await api.deletePurchase(purchaseId);
+    } catch (err) {
+      toast(err instanceof api.ApiRequestError ? err.body.message : "Couldn't undo that", "error");
+      return;
+    }
+    forget();
+    // The old row is spent, so it goes back on as a new one.
+    setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+    const op = queueAdd({
+      itemId: entry.itemId,
+      customName: entry.itemId ? null : entry.displayName,
+      qty: entry.qty,
+    });
+    if (op.kind === "add") showOptimistically(op, entry.displayName, entry.categoryId);
+  };
+
+  const savePrice = async ({ purchaseId, price }: Ticked) => {
+    try {
+      await api.updatePurchases([{ id: purchaseId, priceTotal: price }]);
+    } catch (err) {
+      toast(err instanceof api.ApiRequestError ? err.body.message : "Couldn't save the price", "error");
+    }
+  };
+
+  /** Commits the quantity from the entry's sheet; null means unspecified. */
   const handleSaveQty = useCallback(
-    async (id: string, raw: string, previous: number | null) => {
-      const trimmed = raw.trim();
-      const qty = trimmed === "" ? null : parseQty(trimmed, 1);
-      if (qty === previous) return; // nothing typed, or typed back to the same
+    async (id: string, qty: number | null, previous: number | null) => {
+      if (qty === previous) return;
 
       setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, qty } : e)));
       try {
@@ -265,7 +349,10 @@ export function ListScreen({
   // Group entries by category
   const grouped: { cat: Category | null; entries: ListEntry[] }[] = [];
   const byCategory = new Map<string | null, ListEntry[]>();
-  for (const e of allEntries) {
+  // Ticked rows keep their place, in the order things were added.
+  const rows = [...allEntries, ...ticked.map((t) => t.entry)].sort((a, b) => a.addedAt - b.addedAt);
+  const spent = ticked.reduce((sum, t) => sum + (t.price ?? 0), 0);
+  for (const e of rows) {
     const key = e.categoryId ?? "__none__";
     if (!byCategory.has(key)) byCategory.set(key, []);
     byCategory.get(key)!.push(e);
@@ -281,9 +368,10 @@ export function ListScreen({
   return (
     <div>
       <header className="px-5 pt-6 pb-2">
-        <h1 className="screen-title">Shopping List</h1>
+        <h1 className="screen-title">Shopping list</h1>
         <p className="text-sm text-text-secondary mt-0.5">
           {allEntries.length} item{allEntries.length !== 1 ? "s" : ""} to buy
+          {ticked.length > 0 && ` · ${ticked.length} ticked off`}
         </p>
       </header>
 
@@ -351,7 +439,7 @@ export function ListScreen({
         )}
       </div>
 
-      {allEntries.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           icon="basket"
           title="List is empty"
@@ -369,89 +457,111 @@ export function ListScreen({
                   {cat?.name ?? "Other"}
                 </h2>
                 <div className="grouped">
-                  {groupEntries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-center gap-3 px-4 py-2"
-                    >
-                      <ProductIcon name={entry.displayName} color={cat?.color} />
-                      <span className="flex-1 min-w-0">
-                        <span className="flex items-center gap-1.5">
-                          <span className="block text-base font-medium text-text truncate">
-                            {entry.displayName}
+                  {groupEntries.map((entry) => {
+                    const done = tickedById.get(entry.id);
+                    return (
+                      <div key={entry.id} className="flex items-center gap-3 pl-2 pr-3 py-1.5">
+                        <button
+                          role="checkbox"
+                          aria-checked={!!done}
+                          aria-label={entry.displayName}
+                          onClick={() => (done ? handleUntick(done) : handleTick(entry))}
+                          className="icon-button -mr-2"
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-full border-2 flex items-center justify-center ${
+                              done ? "bg-status-ok border-status-ok text-surface-raised animate-check" : "border-text-tertiary"
+                            }`}
+                          >
+                            {done && <Icon name="check" className="w-4 h-4" strokeWidth={3.5} />}
                           </span>
-                          {/* On the list, but not yet on the server. */}
-                          {isPending(entry.id) && (
-                            <Icon
-                              name="cloud-off"
-                              className="w-3.5 h-3.5 text-text-tertiary shrink-0"
-                              strokeWidth={1.75}
+                        </button>
+
+                        <button
+                          onClick={() => setEditing(entry)}
+                          disabled={!!done}
+                          aria-label={`Edit ${entry.displayName}`}
+                          className="flex-1 min-w-0 flex items-center gap-3 text-left"
+                        >
+                          <span className={done ? "opacity-50" : ""}>
+                            <ProductIcon name={entry.displayName} color={cat?.color} />
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span
+                              className={`block text-base font-medium truncate ${
+                                done ? "line-through text-text-tertiary" : "text-text"
+                              }`}
+                            >
+                              {entry.displayName}
+                            </span>
+                            <span className="flex items-center gap-1 text-xs text-text-secondary">
+                              <span className="truncate">
+                                {formatQty(entry.qty ?? 1, unitOf(entry))}
+                                {entry.note && ` · ${entry.note}`}
+                              </span>
+                              {/* Recorded on this phone, but not yet on the server. */}
+                              {(isPending(entry.id) || (done && queue.some((op) => op.id === done.purchaseId))) && (
+                                <Icon name="cloud-off" className="w-3.5 h-3.5 text-text-tertiary shrink-0" />
+                              )}
+                            </span>
+                          </span>
+                        </button>
+
+                        {done && (
+                          <span
+                            className="w-[26vw] max-w-28 shrink-0"
+                            onBlur={() => savePrice(trip.find((t) => t.purchaseId === done.purchaseId) ?? done)}
+                          >
+                            <PriceInput
+                              value={done.price}
+                              onChange={(price) =>
+                                setTicked((prev) => prev.map((t) => (t.purchaseId === done.purchaseId ? { ...t, price } : t)))
+                              }
+                              placeholder="Price"
+                              label={`Price of ${entry.displayName}, optional`}
                             />
-                          )}
-                        </span>
-                        {entry.note && (
-                          <span className="block text-xs text-text-tertiary mt-0.5 truncate">
-                            {entry.note}
                           </span>
                         )}
-                      </span>
-
-                      {/* Always present rather than revealed on tap. The reveal
-                          relied on autoFocus, which iOS frequently ignores for
-                          an input mounted after the gesture, so the field could
-                          appear and close again before it was ever usable.
-                          Uncontrolled, so there is no per-row draft state and
-                          nothing to race: the key resets it if the value
-                          changes underneath. */}
-                      <span className="flex items-center field-group gap-1 shrink-0 bg-surface-sunken rounded-lg px-2">
-                        <input
-                          key={`${entry.id}:${entry.qty ?? ""}`}
-                          defaultValue={entry.qty === null ? "" : String(entry.qty)}
-                          onBlur={(e) => handleSaveQty(entry.id, e.target.value, entry.qty)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") e.currentTarget.blur();
-                          }}
-                          inputMode="decimal"
-                          placeholder="1"
-                          aria-label={`Quantity for ${entry.displayName}`}
-                          className="w-9 bg-transparent text-base text-text text-center outline-none placeholder:text-text-tertiary"
-                        />
-                        <span className="text-xs text-text-secondary">
-                          {unitOf(entry)}
-                        </span>
-                      </span>
-
-                      <button
-                        onClick={() => handleDelete(entry.id)}
-                        aria-label={`Remove ${entry.displayName}`}
-                        className="icon-button -mr-3 rounded-full text-text-tertiary hover:text-danger transition-colors"
-                      >
-                        <Icon name="close" className="w-4 h-4" strokeWidth={1.5} />
-                      </button>
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             ))}
           </div>
 
-          {/* Enter Shop Mode button */}
-          {/* Sits just above the tab bar, which is 3.25rem plus the
-              home-indicator inset -- a fixed bottom-20 ignored the inset
-              and overlapped the bar on Face ID iPhones. */}
-          <div
-            className="fixed left-0 right-0 px-4 pb-2 z-30"
-            style={{ bottom: "calc(3.25rem + env(safe-area-inset-bottom, 0px))" }}
-          >
-            <button
-              onClick={() => navigate("shop")}
-              className="w-full py-3.5 rounded-2xl bg-accent-500 text-text-on-accent font-semibold text-sm shadow-lg hover:shadow-xl active:scale-[0.98] transition-all flex items-center justify-center gap-2"
-            >
-              <Icon name="basket" className="w-5 h-5" strokeWidth={2} />
-              Enter Shop Mode
-            </button>
-          </div>
+          {/* Ends the trip. Sits just above the tab bar. */}
+          {shopping && (
+            <div className="fixed left-0 right-0 px-4 pb-2 z-30 animate-slide-up" style={{ bottom: "var(--tab-bar-clear)" }}>
+              <button onClick={() => setFinishing(true)} className="w-full btn btn-primary shadow-lg">
+                Done shopping
+                {spent > 0 && <span className="numeral">· {formatMoney(spent)}</span>}
+              </button>
+            </div>
+          )}
         </>
+      )}
+
+      {editing && (
+        <ListEntrySheet
+          entry={editing}
+          unit={unitOf(editing)}
+          onClose={() => setEditing(null)}
+          onSave={(qty) => handleSaveQty(editing.id, qty, editing.qty)}
+          onRemove={() => handleDelete(editing.id)}
+        />
+      )}
+
+      {finishing && (
+        <FinishShopSheet
+          count={ticked.length}
+          priced={spent}
+          onClose={() => setFinishing(false)}
+          onDone={() => {
+            setFinishing(false);
+            setTicked(() => []);
+          }}
+        />
       )}
 
       {/* Click away to close suggestions */}

@@ -1,9 +1,8 @@
 /**
  * Owns the offline queue and decides when to drain it.
  *
- * Lives at the app root, above the screens, because two of them write to the
- * same queue — Shop Mode queues buys, the shop list queues adds — and the nav
- * needs the pending count. Same shape as ToastProvider, and it sits inside it
+ * Lives at the app root, above the screens, because several of them write to the
+ * same queue and the nav needs the pending count. Same shape as ToastProvider, and it sits inside it
  * so a finished sync can report itself.
  *
  * The rules for what to send and what to do with each reply are in
@@ -50,8 +49,13 @@ interface OutboxValue {
   queue: OutboxOp[];
   pending: number;
   syncing: boolean;
-  queueBuy: (entryId: string, qty: number | null, priceTotal: number | null) => void;
-  queueSkip: (entryId: string) => void;
+  queueBuy: (
+    entryId: string,
+    qty: number | null,
+    priceTotal: number | null,
+    late?: { purchasedAt: number; autoAdded: boolean },
+    /** Returns the id the purchase will have, usable straight away. */
+  ) => string;
   /** Returns the operation, whose id is also the entry's id until it syncs. */
   queueAdd: (input: QueueAddInput) => OutboxOp;
   hasQueuedResolution: (entryId: string) => boolean;
@@ -65,8 +69,7 @@ const OutboxContext = createContext<OutboxValue>({
   queue: [],
   pending: 0,
   syncing: false,
-  queueBuy: () => {},
-  queueSkip: () => {},
+  queueBuy: () => "",
   queueAdd: () => ({ kind: "add", id: "", createdAt: 0, attempts: 0, itemId: null, customName: null, qty: null }),
   hasQueuedResolution: () => false,
   cancelQueued: () => {},
@@ -131,6 +134,9 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
     // the tab visible — and a queue drained twice at once would send the head
     // operation twice. Harmless thanks to the server's guards, but pointless.
     if (syncingRef.current || sendableBy(queueRef.current, memberId).length === 0) return;
+    // Only work that had to wait is worth announcing. A tick sent the moment it
+    // was made already showed itself, and a message per tick covers the list.
+    const waited = sendableBy(queueRef.current, memberId).some((op) => op.attempts > 0 || nowSeconds() - op.createdAt > 5);
     syncingRef.current = true;
     setSyncing(true);
 
@@ -164,7 +170,7 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
           `Synced ${summary.synced}. ${summary.already} already done.`,
           "info",
         );
-      } else if (summary.synced > 0) {
+      } else if (summary.synced > 0 && waited) {
         toast(`Synced ${summary.synced} change${summary.synced === 1 ? "" : "s"}`);
       } else if (summary.already > 0) {
         toast(`${summary.already} already done`, "info");
@@ -256,13 +262,10 @@ export function OutboxProvider({ memberId, children }: { memberId: string; child
       queue,
       pending: queue.length,
       syncing,
-      queueBuy: (entryId, qty, priceTotal) => {
-        push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId), qty, priceTotal });
+      queueBuy: (entryId, qty, priceTotal, late) => {
+        const { id } = push({ kind: "buy", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId), qty, priceTotal, ...late });
         if (navigator.onLine) sync();
-      },
-      queueSkip: (entryId) => {
-        push({ kind: "skip", id: crypto.randomUUID(), createdAt: nowSeconds(), attempts: 0, entryId: realId(entryId) });
-        if (navigator.onLine) sync();
+        return id;
       },
       queueAdd: (input) => {
         const op = push({

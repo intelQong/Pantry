@@ -214,8 +214,11 @@ export const getItems = async () => {
 };
 
 /** The staples on Today: the same rows GET /today returns, without asking twice. */
+/** What every "tracked", "stocked" and "running low" figure counts: things with a due date that are not bills. */
+export const isTracked = (i: ItemWithStatus) => i.isStaple && !i.isUtility;
+
 export const todayFrom = (items: ItemWithStatus[]) =>
-  items.filter((i) => i.isStaple && !i.isUtility).sort(byUrgency);
+  items.filter(isTracked).sort(byUrgency);
 
 export const getCategories = () => read<Category[]>("/categories").then((r) => r.value);
 
@@ -256,7 +259,11 @@ export const getList = () => read<ListEntry[]>("/list").then((r) => overlayList(
 export const updateListEntry = (id: string, data: { qty?: number | null; note?: string | null }) =>
   write("PATCH", `/list/${id}`, data);
 
-export const deleteListEntry = (id: string) => write("DELETE", `/list/${id}`, {});
+export const deleteListEntry = async (id: string) => {
+  await write("DELETE", `/list/${id}`, {});
+  // Sent straight away when online, so the outbox never announces it.
+  window.dispatchEvent(new Event("pantry:list-changed"));
+};
 
 /* ------------------------------------------------------------------ */
 /* Purchases                                                           */

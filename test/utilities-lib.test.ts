@@ -27,6 +27,7 @@ const purchase = (
   unit: "cylinder",
   priceTotal,
   boughtBy: null,
+  autoAdded: false,
   note: null,
 });
 

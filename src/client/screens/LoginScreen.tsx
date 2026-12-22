@@ -13,8 +13,7 @@ export function LoginScreen({ householdName }: { householdName: string }) {
 
         <button
           onClick={api.signIn}
-          className="w-full py-3.5 rounded-2xl bg-accent-500 text-text-on-accent
-            font-semibold text-sm shadow-sm hover:bg-accent-600 active:scale-[0.99] transition-all"
+          className="w-full btn btn-primary"
         >
           Sign in with a passkey
         </button>
