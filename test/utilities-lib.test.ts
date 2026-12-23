@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  findNearbyTotals,
   coveredByTotal,
   priceLabel,
   dateInputToEpochSeconds,
@@ -282,5 +283,21 @@ describe("coveredByTotal", () => {
   it("needs an actual total: a named spend or an empty one covers nothing", () => {
     expect(coveredByTotal([p("a", "Rice", at(21, 9)), p("b", "Fish", at(21, 9), 5000)]).size).toBe(0);
     expect(coveredByTotal([p("a", "Rice", at(21, 9)), p("b", "General expense", at(21, 9))]).size).toBe(0);
+  });
+});
+
+describe("findNearbyTotals", () => {
+  const total = (day: string, priceTotal: number, itemName = "General expense") =>
+    ({ itemName, priceTotal, purchasedAt: dateInputToEpochSeconds(day) + 50_000 });
+
+  it("catches a notebook line entered again under a later date", () => {
+    // What happened in December 2026: 445 on the 3rd went in again on the 5th.
+    expect(findNearbyTotals([total("2026-12-03", 44500)], "2026-12-05", 44500)).toHaveLength(1);
+    expect(findNearbyTotals([total("2026-11-30", 44500)], "2026-12-03", 44500)).toHaveLength(1);
+  });
+
+  it("leaves alone the same day, further days, other amounts and named items", () => {
+    const list = [total("2026-12-05", 44500), total("2026-12-01", 44500), total("2026-12-04", 44000), total("2026-12-04", 44500, "Milk")];
+    expect(findNearbyTotals(list, "2026-12-05", 44500)).toEqual([]);
   });
 });

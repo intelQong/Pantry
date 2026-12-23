@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import type { ItemWithStatus, PurchaseWithItem } from "@shared/types";
+import { BACKDATE_DAYS, type ItemWithStatus, type PurchaseWithItem } from "@shared/types";
 import * as api from "../api";
 import { BottomSheet } from "./BottomSheet";
 import { PriceInput } from "./PriceInput";
@@ -23,6 +23,7 @@ export function LogSpendSheet({
   defaultDate,
   existingPurchases = [],
   onShoppingTrip,
+  onSeveralDays,
 }: {
   open: boolean;
   onClose: () => void;
@@ -32,6 +33,8 @@ export function LogSpendSheet({
   existingPurchases?: PurchaseWithItem[];
   /** Hands over to ticking the list off, keeping the day and amount typed so far. */
   onShoppingTrip: (day: string, total: number | null) => void;
+  /** Hands over to entering a whole month at once. */
+  onSeveralDays: () => void;
 }) {
   const today = useMemo(() => epochSecondsToDateInput(Date.now() / 1000), []);
   const yesterday = useMemo(
@@ -39,7 +42,7 @@ export function LogSpendSheet({
     [],
   );
   const minDate = useMemo(
-    () => epochSecondsToDateInput(Date.now() / 1000 - 30 * 86400),
+    () => epochSecondsToDateInput(Date.now() / 1000 - (BACKDATE_DAYS - 1) * 86400),
     [],
   );
 
@@ -116,7 +119,7 @@ export function LogSpendSheet({
 
       setSaving(true);
       try {
-        if (!(await okToAdd(day, price))) return;
+        if (!(await okToAdd(day, price, { total: !name }))) return;
         await api.addPurchase({
           itemId: selectedItem?.id,
           itemName: selectedItem ? undefined : (name || undefined),
@@ -159,6 +162,10 @@ export function LogSpendSheet({
   return (
     <BottomSheet open={open} onClose={onClose} title="Log spend">
       <div className="space-y-4 pt-1">
+        <button type="button" onClick={onSeveralDays} className="w-full btn btn-quiet">
+          Add several days at once
+        </button>
+
         {/* Date -------------------------------------------------------- */}
         <div>
           <div className="flex items-center justify-between mb-1.5">

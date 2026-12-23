@@ -8,7 +8,7 @@ import { auditStatement } from "../audit";
 import { formatMoney } from "../../client/lib/money";
 import { unitFor } from "../../client/lib/units";
 import { notifyListActivity } from "../activity";
-import type { Purchase } from "../../shared/types";
+import { BACKDATE_DAYS, type Purchase } from "../../shared/types";
 
 const purchases = new Hono<AppEnv>();
 
@@ -60,7 +60,7 @@ export const isClientId = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
 /** How far back a client is allowed to backdate a purchase. */
-const BACKDATE_WINDOW_SECONDS = 30 * 86400;
+const BACKDATE_WINDOW_SECONDS = BACKDATE_DAYS * 86400;
 
 /** purchased_at is epoch seconds: must be absent, or a positive integer. */
 function isValidPurchasedAt(value: unknown): value is number | undefined {
@@ -396,7 +396,8 @@ purchases.post("/purchases", requireMember, async (c) => {
   )
     .bind(itemId, session.householdId)
     .first<{ name: string; is_utility: number }>();
-  if (logged && logged.is_utility !== 1) {
+  // Nor is one from days ago: catching up on a month would buzz for every line.
+  if (logged && logged.is_utility !== 1 && purchasedAt > now - 86400) {
     c.executionCtx.waitUntil(
       notifyListActivity(c.env, session.householdId, session.memberId!, "bought", logged.name, now),
     );

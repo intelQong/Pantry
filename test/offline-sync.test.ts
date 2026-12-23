@@ -107,7 +107,7 @@ describe("backdated purchases", () => {
 
   it("floors a timestamp older than the backdate window", async () => {
     const { entryId } = await stage("Ancient Oats");
-    const floor = now() - 30 * DAY;
+    const floor = now() - 90 * DAY;
 
     const res = await json(`/api/list/${entryId}/bought`, { purchasedAt: 1000 }, memberCookie);
     const { purchaseId } = await res.json<{ purchaseId: string }>();

@@ -301,6 +301,29 @@ export function findDuplicatePurchases<T extends { purchasedAt: number; priceTot
   );
 }
 
+/** 'YYYY-MM-DD' as a count of days, so two can be subtracted. */
+const dayNumber = (key: string) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return Date.UTC(y!, m! - 1, d!) / 86_400_000;
+};
+
+/**
+ * Day totals of the same amount within three days either side, not counting the
+ * day itself. Copying a notebook, a line is easily entered again under the next
+ * date. Only totals: the same milk at the same price twice a week is normal.
+ */
+export function findNearbyTotals<T extends { itemName: string; purchasedAt: number; priceTotal: number | null }>(
+  purchases: T[],
+  date: string,
+  price: number,
+): T[] {
+  return purchases.filter((p) => {
+    if (p.priceTotal !== price || !isDayTotal(p)) return false;
+    const apart = Math.abs(dayNumber(epochSecondsToDateInput(p.purchasedAt)) - dayNumber(date));
+    return apart > 0 && apart <= 3;
+  });
+}
+
 export interface HistoryDuplicateMatch<T> {
   matchedPurchase: T;
   amount: number;
@@ -386,3 +409,11 @@ export function coveredByTotal(purchases: Priced[]): Set<string> {
 /** What to show where a purchase's price goes. */
 export const priceLabel = (p: Priced, covered: Set<string>) =>
   p.priceTotal !== null ? formatMoney(p.priceTotal) : covered.has(p.id) ? "In day's total" : "Unpriced";
+
+/** 'Thu, 3 Dec' for a 'YYYY-MM-DD'. */
+export const formatDay = (key: string) =>
+  new Date(dateInputToEpochSeconds(key) * 1000).toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });

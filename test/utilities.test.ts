@@ -333,3 +333,18 @@ describe("input the server must not trust", () => {
     expect(items.map((i) => i.name)).not.toContain("Ghost Candles");
   });
 });
+
+describe("catching up on a month, late", () => {
+  it("keeps the real date up to 90 days back, and saves a retried line once", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const body = { id: crypto.randomUUID(), priceTotal: 12345, purchasedAt: now - 60 * 86400 };
+    await json("/api/purchases", body, memberCookie);
+    const again = await json("/api/purchases", body, memberCookie);
+    expect(await again.json()).toMatchObject({ id: body.id, purchasedAt: body.purchasedAt });
+    const all = await (await get("/api/purchases", memberCookie)).json<Array<{ id: string }>>();
+    expect(all.filter((p) => p.id === body.id)).toHaveLength(1);
+
+    const old = await json("/api/purchases", { priceTotal: 1, purchasedAt: now - 200 * 86400 }, memberCookie);
+    expect((await old.json<{ purchasedAt: number }>()).purchasedAt).toBeGreaterThanOrEqual(now - 90 * 86400);
+  });
+});

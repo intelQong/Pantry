@@ -100,6 +100,11 @@ already handled is how you train someone to ignore notifications.
 - **A day's total** — a spend logged without an item covers everything bought that day with
   no price of its own: shown under it in History, tagged "In day's total" elsewhere. Worked
   out when shown (`coveredByTotal`), never stored, so the money is counted once.
+- **Add several days** (from Log spend) — a month as a list of days with an amount beside each,
+  for copying totals out of a notebook. Shows what is already logged and the month's running
+  total, and keeps the draft on the phone until saved. Purchases can be dated up to 90 days back.
+- **Repeats** — the same amount on the same day asks first, wherever a spend is logged. A shop's
+  total is also checked three days either side; a bill only against itself.
 - **Shopping list** — one shared screen for planning and shopping, in aisle order. Ticking an item
   buys it; the row stays put, struck through, with an optional price, and ticking again
   undoes it. "Done shopping" asks for the trip's total and logs only the part the item

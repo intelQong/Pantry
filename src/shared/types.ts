@@ -205,3 +205,5 @@ export interface AuditLogEntry {
   createdAt: number;
 }
 
+/** How many days back a purchase may be dated. Room to catch up on a month, late. */
+export const BACKDATE_DAYS = 90;

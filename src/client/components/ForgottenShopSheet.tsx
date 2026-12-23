@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ListEntry } from "@shared/types";
+import { BACKDATE_DAYS, type ListEntry } from "@shared/types";
 import { useDuplicateCheck } from "../hooks/useDuplicateCheck";
 import * as api from "../api";
 import { BottomSheet } from "./BottomSheet";
@@ -39,7 +39,7 @@ export function ForgottenShopSheet({
   initialDay?: string;
   initialTotal?: number | null;
 }) {
-  const [today, yesterday, earliest] = [dayAgo(0), dayAgo(1), dayAgo(30)];
+  const [today, yesterday, earliest] = [dayAgo(0), dayAgo(1), dayAgo(BACKDATE_DAYS - 1)];
   const [day, setDay] = useState(initialDay ?? today);
   const [entries, setEntries] = useState<ListEntry[] | null>(null);
   const [failure, setFailure] = useState<"offline" | "error" | null>(null);
@@ -65,7 +65,7 @@ export function ForgottenShopSheet({
 
   const save = async () => {
     setSaving(true);
-    if (!(await okToAdd(day, amount))) {
+    if (!(await okToAdd(day, amount, { total: true }))) {
       setSaving(false);
       return;
     }

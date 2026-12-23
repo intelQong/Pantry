@@ -270,9 +270,11 @@ export const deleteListEntry = async (id: string) => {
 /* ------------------------------------------------------------------ */
 
 export const addPurchase = (data: {
+  /** Pass one to make a retry harmless. */
+  id?: string;
   itemId?: string;
   itemName?: string;
-  /** Epoch seconds. Clamped to never future, never >30 days back. */
+  /** Epoch seconds. Clamped to never future, never more than BACKDATE_DAYS back. */
   purchasedAt?: number;
   qty?: number;
   unit?: string;

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import type { ItemWithStatus, Category, PurchaseWithItem } from "@shared/types";
+import { BACKDATE_DAYS } from "@shared/types";
 import * as api from "../api";
 import { formatQty } from "../lib/units";
 import { parseQty } from "../lib/numbers";
@@ -450,7 +451,7 @@ export function LogPaymentSheet({
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      if (!(await okToAdd(date.slice(0, 10), price, item.id))) return;
+      if (!(await okToAdd(date.slice(0, 10), price, { billId: item.id }))) return;
       await api.addPurchase({
         itemId: item.id,
         purchasedAt: dateTimeInputToEpochSeconds(date),
@@ -480,7 +481,7 @@ export function LogPaymentSheet({
             type="datetime-local"
             value={date}
             // The server clamps anything older, which would silently move the date.
-            min={epochSecondsToDateTimeInput(Date.now() / 1000 - 30 * 86400)}
+            min={epochSecondsToDateTimeInput(Date.now() / 1000 - (BACKDATE_DAYS - 1) * 86400)}
             max={epochSecondsToDateTimeInput(Date.now() / 1000)}
             onChange={(e) => setDate(e.target.value)}
             className="field mt-1"

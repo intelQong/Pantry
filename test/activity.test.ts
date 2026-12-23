@@ -128,6 +128,10 @@ describe("the routes announce once per real change", () => {
     await json("/api/purchases", { itemName: "Paneer", priceTotal: 30000 }, actorCookie);
     await vi.waitFor(() => expect(sent).toHaveLength(1));
 
+    // Nor a month of old totals typed in at once.
+    const old = Math.floor(Date.now() / 1000) - 5 * 86400;
+    await json("/api/purchases", { priceTotal: 44500, purchasedAt: old }, actorCookie);
+
     const items = await (await get("/api/items", actorCookie)).json<Array<{ id: string; name: string }>>();
     const wifi = items.find((i) => i.name === "Wifi Bill")!;
     await json("/api/purchases", { itemId: wifi.id, priceTotal: 100000 }, actorCookie);

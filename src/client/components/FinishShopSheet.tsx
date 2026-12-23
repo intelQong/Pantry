@@ -33,7 +33,7 @@ export function FinishShopSheet({
 
   const save = async () => {
     setSaving(true);
-    if (!(await okToAdd(epochSecondsToDateInput(Date.now() / 1000), rest))) {
+    if (!(await okToAdd(epochSecondsToDateInput(Date.now() / 1000), rest, { total: true }))) {
       setSaving(false);
       return;
     }

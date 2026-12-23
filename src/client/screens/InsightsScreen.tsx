@@ -10,6 +10,7 @@ import { formatMoney } from "../lib/money";
 import { useReloadOnSync } from "../hooks/useReloadOnSync";
 import { isOffline } from "../lib/cache";
 import { coveredByTotal, groupByDay, groupByWeek, groupByMonth, formatWhen, priceLabel } from "../lib/utilities";
+import { SeveralDaysSheet } from "../components/SeveralDaysSheet";
 import { LogSpendSheet } from "../components/LogSpendSheet";
 import { ForgottenShopSheet } from "../components/ForgottenShopSheet";
 import { useToast } from "../components/Toast";
@@ -42,6 +43,7 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [expandedPeriod, setExpandedPeriod] = useState<string | null>(null);
   const [logSpendOpen, setLogSpendOpen] = useState(false);
+  const [severalDays, setSeveralDays] = useState(false);
   const [trip, setTrip] = useState<{ day: string; total: number | null } | null>(null);
   const [logSpendDate, setLogSpendDate] = useState<string | undefined>(undefined);
 
@@ -602,7 +604,13 @@ export function InsightsScreen({ categories, navigate }: { categories: Category[
           setLogSpendOpen(false);
           setTrip({ day, total });
         }}
+        onSeveralDays={() => {
+          setLogSpendOpen(false);
+          setSeveralDays(true);
+        }}
       />
+
+      {severalDays && <SeveralDaysSheet onClose={() => setSeveralDays(false)} onSaved={load} />}
 
       {trip && (
         <ForgottenShopSheet
