@@ -1,9 +1,11 @@
 import { useState } from "react";
 import * as api from "../api";
+import { useDuplicateCheck } from "../hooks/useDuplicateCheck";
 import { BottomSheet } from "./BottomSheet";
 import { PriceInput } from "./PriceInput";
 import { useToast } from "./Toast";
 import { formatMoney, unpricedShare } from "../lib/money";
+import { epochSecondsToDateInput } from "../lib/utilities";
 
 /**
  * The end of a trip: what did it all come to?
@@ -26,10 +28,15 @@ export function FinishShopSheet({
   const [total, setTotal] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const okToAdd = useDuplicateCheck();
   const rest = total === null || total === 0 ? 0 : unpricedShare(total, priced);
 
   const save = async () => {
     setSaving(true);
+    if (!(await okToAdd(epochSecondsToDateInput(Date.now() / 1000), rest))) {
+      setSaving(false);
+      return;
+    }
     try {
       if (rest) {
         await api.addPurchase({ purchasedAt: Math.floor(Date.now() / 1000), priceTotal: rest, qty: 1, unit: "pcs" });

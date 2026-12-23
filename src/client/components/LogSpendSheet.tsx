@@ -6,13 +6,13 @@ import { PriceInput } from "./PriceInput";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 import { formatMoney } from "../lib/money";
+import { useDuplicateCheck } from "../hooks/useDuplicateCheck";
 import { parseQty } from "../lib/numbers";
 import { unitFor } from "../lib/units";
 import {
   dateTimeInputToEpochSeconds,
   epochSecondsToDateTimeInput,
   epochSecondsToDateInput,
-  findDuplicatePurchases,
 } from "../lib/utilities";
 
 export function LogSpendSheet({
@@ -58,11 +58,8 @@ export function LogSpendSheet({
   const [note, setNote] = useState("");
   const [showItemSuggestions, setShowItemSuggestions] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [duplicateWarning, setDuplicateWarning] = useState<{
-    count: number;
-    sampleItems: string[];
-  } | null>(null);
   const { toast } = useToast();
+  const okToAdd = useDuplicateCheck();
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -82,14 +79,8 @@ export function LogSpendSheet({
       setUnit(null);
       setNote("");
       setShowItemSuggestions(false);
-      setDuplicateWarning(null);
     }
   }, [open, defaultDate, today]);
-
-  // Clear duplicate warning if date, price, or item query changes
-  useEffect(() => {
-    setDuplicateWarning(null);
-  }, [date, price, query]);
 
   /** Ticked off that day with no price: what a total with no item named will cover. */
   const unpricedThatDay = existingPurchases.filter(
@@ -116,34 +107,16 @@ export function LogSpendSheet({
   }, []);
 
   const handleSave = useCallback(
-    async (confirmedDuplicate = false) => {
+    async () => {
       const name = query.trim();
       if (price === null || price <= 0) {
         toast("Please enter a valid amount", "error");
         return;
       }
 
-      // Duplicate detection: check if there's already an entry on the same date with the same amount
-      if (!confirmedDuplicate && existingPurchases.length > 0) {
-        const matches = findDuplicatePurchases(existingPurchases, day, price);
-        if (matches.length > 0) {
-          const itemNames = Array.from(
-            new Set(
-              matches
-                .map((m) => m.itemName || items.find((i) => i.id === m.itemId)?.name || "")
-                .filter(Boolean),
-            ),
-          );
-          setDuplicateWarning({
-            count: matches.length,
-            sampleItems: itemNames,
-          });
-          return;
-        }
-      }
-
       setSaving(true);
       try {
+        if (!(await okToAdd(day, price))) return;
         await api.addPurchase({
           itemId: selectedItem?.id,
           itemName: selectedItem ? undefined : (name || undefined),
@@ -175,8 +148,8 @@ export function LogSpendSheet({
       qty,
       unitShown,
       note,
-      existingPurchases,
-      items,
+      day,
+      okToAdd,
       toast,
       onSaved,
       onClose,
@@ -382,58 +355,14 @@ export function LogSpendSheet({
           />
         </div>
 
-        {/* Submit or Duplicate Prompt ------------------------------- */}
-        <div className="pt-2">
-          {duplicateWarning ? (
-            <div className="p-4 rounded-xl bg-status-due-bg border border-status-due/30 space-y-3 animate-fade-in">
-              <div className="flex items-start gap-2.5">
-                <span className="w-8 h-8 rounded-lg bg-status-due/20 text-status-due flex items-center justify-center shrink-0 mt-0.5">
-                  <Icon name="alert" className="w-4 h-4" strokeWidth={2.5} />
-                </span>
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-text">Possible duplicate detected</p>
-                  <p className="text-xs text-text-secondary leading-relaxed">
-                    A purchase of <strong className="text-text font-semibold">{formatMoney(price!)}</strong>{" "}
-                    was already logged on this date
-                    {duplicateWarning.sampleItems.length > 0 ? (
-                      <>
-                        {" "}for <strong className="text-text font-semibold">{duplicateWarning.sampleItems.join(", ")}</strong>
-                      </>
-                    ) : null}
-                    . Is this a duplicate entry, or did you make another purchase for this amount?
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setDuplicateWarning(null)}
-                  className="btn btn-quiet"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSave(true)}
-                  disabled={saving}
-                  className="btn btn-primary"
-                >
-                  {saving ? "Saving…" : "Log anyway"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleSave(false)}
-              disabled={saving || price === null || price <= 0}
-              className="w-full btn btn-primary"
-            >
-              {saving ? "Saving…" : "Save"}
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving || price === null || price <= 0}
+          className="w-full btn btn-primary"
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
       </div>
     </BottomSheet>
   );

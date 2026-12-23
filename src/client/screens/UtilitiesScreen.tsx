@@ -8,6 +8,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
+import { useDuplicateCheck } from "../hooks/useDuplicateCheck";
 import { BottomSheet } from "../components/BottomSheet";
 import { PriceInput } from "../components/PriceInput";
 import { useToast } from "../components/Toast";
@@ -444,10 +445,12 @@ export function LogPaymentSheet({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const okToAdd = useDuplicateCheck();
 
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
+      if (!(await okToAdd(date.slice(0, 10), price, item.id))) return;
       await api.addPurchase({
         itemId: item.id,
         purchasedAt: dateTimeInputToEpochSeconds(date),
@@ -466,7 +469,7 @@ export function LogPaymentSheet({
     } finally {
       setSaving(false);
     }
-  }, [date, qty, price, note, item, onSaved, toast]);
+  }, [date, qty, price, note, item, onSaved, toast, okToAdd]);
 
   return (
     <BottomSheet open onClose={onClose} title={LOG_LABEL[item.unit] ?? "Log purchase"}>

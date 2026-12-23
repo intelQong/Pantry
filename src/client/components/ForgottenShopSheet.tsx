@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ListEntry, PurchaseWithItem } from "@shared/types";
+import type { ListEntry } from "@shared/types";
+import { useDuplicateCheck } from "../hooks/useDuplicateCheck";
 import * as api from "../api";
 import { BottomSheet } from "./BottomSheet";
 import { PriceInput } from "./PriceInput";
@@ -14,7 +15,6 @@ import {
   dateTimeInputToEpochSeconds,
   epochSecondsToDateInput,
   epochSecondsToDateTimeInput,
-  findDuplicatePurchases,
 } from "../lib/utilities";
 
 const dayAgo = (n: number) => epochSecondsToDateInput(Date.now() / 1000 - n * 86400);
@@ -42,29 +42,20 @@ export function ForgottenShopSheet({
   const [today, yesterday, earliest] = [dayAgo(0), dayAgo(1), dayAgo(30)];
   const [day, setDay] = useState(initialDay ?? today);
   const [entries, setEntries] = useState<ListEntry[] | null>(null);
-  const [purchases, setPurchases] = useState<PurchaseWithItem[]>([]);
   const [failure, setFailure] = useState<"offline" | "error" | null>(null);
   /** Only what was tapped; everything else follows the day. */
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [total, setTotal] = useState<number | null>(initialTotal);
-  const [duplicateOk, setDuplicateOk] = useState(false);
-  const [duplicate, setDuplicate] = useState(false);
   const [saving, setSaving] = useState(false);
   const { queueBuy } = useOutbox();
   const { toast } = useToast();
+  const okToAdd = useDuplicateCheck();
 
   const load = () => {
     setFailure(null);
     api.getList().then(setEntries, (err) => setFailure(isOffline(err) ? "offline" : "error"));
-    // Only for the "already logged" check, so failing to load it is no reason to stop.
-    api.getPurchases().then(setPurchases, () => {});
   };
   useEffect(load, []);
-
-  useEffect(() => {
-    setDuplicate(false);
-    setDuplicateOk(false);
-  }, [day, total]);
 
   const isTicked = (e: ListEntry) => chosen[e.id] ?? onListBy(e, day);
   const ticked = (entries ?? []).filter(isTicked);
@@ -73,12 +64,11 @@ export function ForgottenShopSheet({
   const nothing = ticked.length === 0 && amount === null;
 
   const save = async () => {
-    if (amount !== null && !duplicateOk && findDuplicatePurchases(purchases, day, amount).length > 0) {
-      setDuplicate(true);
-      setDuplicateOk(true);
+    setSaving(true);
+    if (!(await okToAdd(day, amount))) {
+      setSaving(false);
       return;
     }
-    setSaving(true);
     const purchasedAt = dateTimeInputToEpochSeconds(
       `${day}T${epochSecondsToDateTimeInput(Date.now() / 1000).slice(11)}`,
     );
@@ -173,13 +163,6 @@ export function ForgottenShopSheet({
             <PriceInput value={total} onChange={setTotal} placeholder="Amount (e.g. 250)" label="Total spent" />
           </div>
 
-          {duplicate && (
-            <p role="alert" className="p-3 rounded-xl bg-status-due-bg text-sm text-text">
-              {formatMoney(amount ?? 0)} is already logged on this day. Clear the total if it's the same shop, or save
-              again to count it twice.
-            </p>
-          )}
-
           <button
             type="button"
             onClick={save}
@@ -188,11 +171,9 @@ export function ForgottenShopSheet({
           >
             {saving
               ? "Saving…"
-              : duplicate
-                ? "Save anyway"
-                : ticked.length > 0
-                  ? `Save ${ticked.length} ${ticked.length === 1 ? "item" : "items"}`
-                  : "Save"}
+              : ticked.length > 0
+                ? `Save ${ticked.length} ${ticked.length === 1 ? "item" : "items"}`
+                : "Save"}
           </button>
         </div>
       )}
